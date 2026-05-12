@@ -26,13 +26,12 @@ import {
   getTenantLease,
   getTenantMaintenanceRequests,
   getTenantPayments,
-  seedTenantDemoDataIfEmpty,
   type TenantDocument,
   type TenantLease,
   type TenantMaintenanceRequest,
   type TenantPayment,
 } from "@/lib/tenant-storage"
-import { ProtectedPage } from "@/components/protected-page"
+import { requireAuth } from "@/lib/route-guards"
 import { backendTenantDashboard, type BackendTenantDashboard } from "@/lib/api/dashboard"
 import { backendTenantBookings } from "@/lib/api/bookings"
 import { backendListApartments, type BackendApartment } from "@/lib/api/properties"
@@ -58,7 +57,7 @@ function downloadText(filename: string, content: string) {
   URL.revokeObjectURL(url)
 }
 
-function TenantDashboardContent() {
+export default function TenantDashboard() {
   const router = useRouter()
   const searchParams = useSearchParams()
   const [selectedTab, setSelectedTab] = useState("overview")
@@ -76,6 +75,11 @@ function TenantDashboardContent() {
   const [backendTenant, setBackendTenant] = useState<BackendTenantDashboard | null>(null)
 
   useEffect(() => {
+    const auth = requireAuth({ role: "tenant" })
+    if (!auth.ok) {
+      router.replace(auth.redirectTo)
+      return
+    }
     const loadTenantData = async () => {
       try {
         const [data, bookings, apartments] = await Promise.all([
@@ -178,8 +182,6 @@ function TenantDashboardContent() {
             : [],
         )
       } catch {
-        // Fallback to local demo storage only if backend tenant endpoint is unavailable.
-        seedTenantDemoDataIfEmpty()
         setLease(getTenantLease())
         setPaymentHistory(getTenantPayments())
         setMaintenanceRequests(getTenantMaintenanceRequests())
@@ -870,13 +872,5 @@ function TenantDashboardContent() {
         </div>
       </div>
     </div>
-  )
-}
-
-export default function TenantDashboard() {
-  return (
-    <ProtectedPage requiredRole="tenant">
-      <TenantDashboardContent />
-    </ProtectedPage>
   )
 }

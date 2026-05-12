@@ -28,7 +28,6 @@ import { PageRoutes } from "@/constants/page-routes"
 import {
   getLandlordBookings,
   getLandlordProperties,
-  seedLandlordDemoDataIfEmpty,
   type LandlordBooking,
   type LandlordProperty,
   updateBookingStatus,
@@ -162,7 +161,6 @@ export default function LandlordDashboard() {
         // Fallback mode: only here we load local demo data.
         setUsingBackendData(false)
         setBackendApartments([])
-        seedLandlordDemoDataIfEmpty()
         const nextProperties = getLandlordProperties()
         const nextBookings = getLandlordBookings()
         setProperties(nextProperties)
