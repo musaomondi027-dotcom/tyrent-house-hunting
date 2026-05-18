@@ -9,14 +9,13 @@ export const metadata: Metadata = {
   description:
     "Discover verified rental properties in Nairobi. Transparent pricing, real-time availability, and trusted landlords.",
   icons: {
-    icon: "/tyrent_logo.png",
-    apple: "/tyrent_logo.png",
+    icon: '/tyrent_favicon.svg',
   },
   openGraph: {
     title: "Tyrent - Find Your Perfect Home in Nairobi",
     description:
       "Discover verified rental properties in Nairobi. Transparent pricing, real-time availability, and trusted landlords.",
-    images: ["/tyrent_logo.png"],
+    images: ["/tyrent_favicon.svg"],
   },
 }
 

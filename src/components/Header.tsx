@@ -214,9 +214,9 @@ export default function Header() {
         <div className="flex h-16 items-center justify-between">
 
           {/* Logo */}
-          <Link href="/" className="flex items-center z-50 shrink-0">
+          <Link href="/" className="flex items-center mt-2 z-50 shrink-0">
             <Image
-              src="/tyrent_logo.png"
+              src="/tyrent_logo.svg"
               alt="Tyrent"
               width={110}
               height={36}

@@ -1,0 +1,44 @@
+<svg width="32" height="32" viewBox="0 0 32 32" xmlns="http://www.w3.org/2000/svg">
+  <title>Tyrent Favicon</title>
+  <defs>
+    <linearGradient id="gf1" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#f5d06b"/>
+      <stop offset="50%" stop-color="#c9952a"/>
+      <stop offset="100%" stop-color="#9a6e10"/>
+    </linearGradient>
+    <linearGradient id="gf2" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#f5d06b"/>
+      <stop offset="100%" stop-color="#b07a10"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Dark rounded background -->
+  <rect width="32" height="32" rx="6" fill="#0a0a0a"/>
+
+  <!-- T crossbar -->
+  <rect x="5" y="5" width="22" height="3" rx="0.5" fill="url(#gf1)"/>
+  <!-- T stem -->
+  <rect x="14.5" y="8" width="3" height="10" rx="0.5" fill="url(#gf2)"/>
+
+  <!-- Roof chevron left -->
+  <line x1="7" y1="21" x2="16" y2="14" stroke="url(#gf1)" stroke-width="2" stroke-linecap="round"/>
+  <!-- Roof chevron right -->
+  <line x1="25" y1="21" x2="16" y2="14" stroke="url(#gf1)" stroke-width="2" stroke-linecap="round"/>
+  <!-- Roof base -->
+  <line x1="7" y1="21" x2="25" y2="21" stroke="url(#gf1)" stroke-width="1" stroke-linecap="round"/>
+
+  <!-- Window 2x2 (tiny) -->
+  <rect x="13.5" y="15.5" width="2" height="2" rx="0.3" fill="#f0c450"/>
+  <rect x="16.5" y="15.5" width="2" height="2" rx="0.3" fill="#f0c450"/>
+  <rect x="13.5" y="18.5" width="2" height="2" rx="0.3" fill="#f0c450"/>
+  <rect x="16.5" y="18.5" width="2" height="2" rx="0.3" fill="#f0c450"/>
+
+  <!-- Door -->
+  <rect x="15" y="21" width="2" height="2.5" rx="0.3" fill="#c9952a"/>
+
+  <!-- "T" letter at bottom-right for favicon clarity -->
+  <text x="27" y="30" text-anchor="end"
+    font-family="Georgia, serif"
+    font-size="7" font-weight="700"
+    fill="#c9952a" opacity="0.7">T</text>
+</svg>
