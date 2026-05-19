@@ -1,358 +1,275 @@
 'use client'
 
-import React, { useState } from 'react'
+import React, { useState, useRef, useEffect } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
-import { Button } from '@/components/ui/button'
-import { Card, CardContent } from '@/components/ui/card'
 import { 
-  Search, 
-  SlidersHorizontal, 
-  MapPin, 
-  Home, 
-  DollarSign,
-  X,
-  Calendar,
-  Users,
+  Search,
+  SlidersHorizontal,
   Wifi,
   Car,
   Dumbbell,
-  Shield
+  Shield,
+  Home,
+  X,
+  ChevronDown
 } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+
+const amenities = [
+  { icon: Wifi, label: 'WiFi' },
+  { icon: Car, label: 'Parking' },
+  { icon: Dumbbell, label: 'Gym' },
+  { icon: Shield, label: 'Security' },
+  { icon: Home, label: 'Furnished' },
+]
+
+const bedroomOptions = ['Any', 'Studio', '1', '2', '3', '4+']
+const distanceOptions = ['1 km', '2 km', '5 km', '10 km+']
 
 export default function SearchFilters() {
   const [showFilters, setShowFilters] = useState(false)
-  const [focusedField, setFocusedField] = useState<string | null>(null)
+  const [location, setLocation] = useState('')
+  const [propertyType, setPropertyType] = useState('')
+  const [budget, setBudget] = useState('')
   const [selectedBedrooms, setSelectedBedrooms] = useState('Any')
   const [selectedAmenities, setSelectedAmenities] = useState<string[]>([])
   const [selectedDistance, setSelectedDistance] = useState('')
   const [priceRange, setPriceRange] = useState(100000)
 
-  const toggleAmenity = (amenity: string) => {
-    setSelectedAmenities(prev => 
-      prev.includes(amenity) 
-        ? prev.filter(a => a !== amenity)
-        : [...prev, amenity]
+  const toggleAmenity = (label: string) => {
+    setSelectedAmenities(prev =>
+      prev.includes(label) ? prev.filter(a => a !== label) : [...prev, label]
     )
   }
 
+  const activeFilterCount = [
+    selectedBedrooms !== 'Any',
+    selectedAmenities.length > 0,
+    selectedDistance !== '',
+    priceRange !== 100000,
+  ].filter(Boolean).length
+
+  const clearAll = () => {
+    setSelectedBedrooms('Any')
+    setSelectedAmenities([])
+    setSelectedDistance('')
+    setPriceRange(100000)
+  }
+
   return (
-    <section className="bg-gray-50 dark:bg-gray-900 -mt-6 relative z-10">
+    <div className="bg-white dark:bg-gray-950 border-b border-gray-200 dark:border-gray-800 sticky top-0 z-30">
+      {/* Main search row */}
       <div className="container mx-auto px-4 sm:px-6 lg:px-8">
-        {/* Modern Search Bar */}
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.6 }}
-        >
-          <Card className="shadow-2xl border-0 bg-white dark:bg-gray-800 backdrop-blur-lg">
-            <CardContent className="p-2">
-              <div className="flex flex-col lg:flex-row items-stretch lg:items-center rounded-2xl lg:rounded-full bg-gray-100 dark:bg-gray-900">
-                {/* Location */}
-                <motion.div 
-                  className="flex-1 px-6 py-4 cursor-pointer rounded-t-2xl lg:rounded-l-full lg:rounded-tr-none hover:bg-gray-200 dark:hover:bg-gray-800 transition-colors relative"
-                  whileHover={{ scale: 1.02 }}
-                  onFocus={() => setFocusedField('location')}
-                  onBlur={() => setFocusedField(null)}
-                >
-                  <label className="block text-xs font-semibold text-gray-600 dark:text-gray-400 mb-1 font-montserrat">
-                    Where
-                  </label>
-                  <div className="flex items-center">
-                    <MapPin className="h-4 w-4 text-gray-500 dark:text-gray-400 mr-2" />
-                    <input 
-                      type="text"
-                      placeholder="Search locations"
-                      className="w-full bg-transparent border-none outline-none text-sm text-gray-900 dark:text-gray-100 placeholder-gray-500 dark:placeholder-gray-400 font-nunito"
-                    />
-                  </div>
-                  {focusedField === 'location' && (
-                    <motion.div 
-                      className="absolute inset-0 border-2 border-blue-500 rounded-2xl lg:rounded-l-full lg:rounded-r-none pointer-events-none"
-                      initial={{ opacity: 0 }}
-                      animate={{ opacity: 1 }}
-                      transition={{ duration: 0.2 }}
-                    />
-                  )}
-                </motion.div>
+        <div className="flex items-center gap-3 py-4">
 
-                <div className="hidden lg:block w-px h-12 bg-gray-300 dark:bg-gray-700 self-center" />
+          {/* Search input */}
+          <div className="relative flex-1 max-w-sm">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
+            <input
+              type="text"
+              value={location}
+              onChange={e => setLocation(e.target.value)}
+              placeholder="Search by location…"
+              className="w-full pl-9 pr-4 py-2.5 rounded-full border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 text-sm text-gray-900 dark:text-gray-100 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary transition"
+            />
+          </div>
 
-                {/* Property Type */}
-                <motion.div 
-                  className="flex-1 px-6 py-4 cursor-pointer hover:bg-gray-200 dark:hover:bg-gray-800 transition-colors relative"
-                  whileHover={{ scale: 1.02 }}
-                  onFocus={() => setFocusedField('type')}
-                  onBlur={() => setFocusedField(null)}
-                >
-                  <label className="block text-xs font-semibold text-gray-600 dark:text-gray-400 mb-1 font-montserrat">
-                    Property Type
-                  </label>
-                  <div className="flex items-center">
-                    <Home className="h-4 w-4 text-gray-500 dark:text-gray-400 mr-2" />
-                    <select className="w-full bg-transparent border-none outline-none text-sm text-gray-900 dark:text-gray-100 font-nunito cursor-pointer">
-                      <option value="">Any type</option>
-                      <option value="bedsitter">Bedsitter</option>
-                      <option value="1bed">1 Bedroom</option>
-                      <option value="2bed">2 Bedrooms</option>
-                      <option value="3bed">3+ Bedrooms</option>
-                    </select>
-                  </div>
-                  {focusedField === 'type' && (
-                    <motion.div 
-                      className="absolute inset-0 border-2 border-blue-500 rounded-2xl pointer-events-none"
-                      initial={{ opacity: 0 }}
-                      animate={{ opacity: 1 }}
-                      transition={{ duration: 0.2 }}
-                    />
-                  )}
-                </motion.div>
+          {/* Divider */}
+          <div className="hidden md:block h-8 w-px bg-gray-200 dark:bg-gray-700" />
 
-                <div className="hidden lg:block w-px h-12 bg-gray-300 dark:bg-gray-700 self-center" />
-
-                {/* Price Range */}
-                <motion.div 
-                  className="flex-1 px-6 py-4 cursor-pointer rounded-b-2xl lg:rounded-r-full lg:rounded-bl-none hover:bg-gray-200 dark:hover:bg-gray-800 transition-colors relative"
-                  whileHover={{ scale: 1.02 }}
-                  onFocus={() => setFocusedField('price')}
-                  onBlur={() => setFocusedField(null)}
-                >
-                  <label className="block text-xs font-semibold text-gray-600 dark:text-gray-400 mb-1 font-montserrat">
-                    Budget
-                  </label>
-                  <div className="flex items-center">
-                    <DollarSign className="h-4 w-4 text-gray-500 dark:text-gray-400 mr-2" />
-                    <select className="w-full bg-transparent border-none outline-none text-sm text-gray-900 dark:text-gray-100 font-nunito cursor-pointer">
-                      <option value="">Any price</option>
-                      <option value="20">Under KES 20K</option>
-                      <option value="50">KES 20K - 50K</option>
-                      <option value="100">KES 50K - 100K</option>
-                      <option value="100+">KES 100K+</option>
-                    </select>
-                  </div>
-                  {focusedField === 'price' && (
-                    <motion.div 
-                      className="absolute inset-0 border-2 border-blue-500 rounded-2xl lg:rounded-r-full lg:rounded-l-none pointer-events-none"
-                      initial={{ opacity: 0 }}
-                      animate={{ opacity: 1 }}
-                      transition={{ duration: 0.2 }}
-                    />
-                  )}
-                </motion.div>
-
-                {/* Search Button */}
-                <div className="lg:pr-2 p-2 lg:p-0">
-                  <motion.div
-                    whileHover={{ scale: 1.05 }}
-                    whileTap={{ scale: 0.95 }}
-                  >
-                    <Button 
-                      size="lg" 
-                      className="w-full lg:w-auto bg-primary hover:tyrent-gradient-dark text-white rounded-full px-8 py-6 shadow-lg font-montserrat transition-all duration-300"
-                    >
-                      <Search className="h-5 w-5 lg:mr-2" />
-                      <span className="hidden lg:inline">Search</span>
-                    </Button>
-                  </motion.div>
-                </div>
-              </div>
-
-              {/* Filters Toggle */}
-              <div className="flex items-center justify-between mt-4 px-4">
-                <motion.button
-                  onClick={() => setShowFilters(!showFilters)}
-                  className="flex items-center space-x-2 text-sm text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-100 transition-colors font-nunito"
-                  whileHover={{ scale: 1.05 }}
-                  whileTap={{ scale: 0.95 }}
-                >
-                  <SlidersHorizontal className="h-4 w-4" />
-                  <span>{showFilters ? 'Hide' : 'Show'} filters</span>
-                </motion.button>
-
-                <div className="flex gap-2">
-                  {['Near CBD', 'Parking', 'New'].map((tag) => (
-                    <motion.button
-                      key={tag}
-                      className="px-3 py-1 rounded-full text-xs font-medium bg-gray-200 dark:bg-gray-700 hover:bg-gray-300 dark:hover:bg-gray-600 text-gray-700 dark:text-gray-200 transition-colors font-nunito"
-                      whileHover={{ scale: 1.05 }}
-                      whileTap={{ scale: 0.95 }}
-                    >
-                      {tag}
-                    </motion.button>
-                  ))}
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-        </motion.div>
-
-        {/* Advanced Filters Panel */}
-        <AnimatePresence>
-          {showFilters && (
-            <motion.div
-              initial={{ opacity: 0, height: 0 }}
-              animate={{ opacity: 1, height: 'auto' }}
-              exit={{ opacity: 0, height: 0 }}
-              transition={{ duration: 0.3 }}
+          {/* Type pill */}
+          <div className="hidden md:block relative">
+            <select
+              value={propertyType}
+              onChange={e => setPropertyType(e.target.value)}
+              className="appearance-none pl-4 pr-8 py-2.5 rounded-full border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 text-sm text-gray-700 dark:text-gray-300 focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary cursor-pointer transition"
             >
-              <Card className="mt-4 shadow-xl border-0 bg-white dark:bg-gray-800 overflow-hidden">
-                <CardContent className="p-6">
-                  <div className="flex items-center justify-between mb-6">
-                    <h3 className="text-xl font-bold text-gray-900 dark:text-gray-100 font-montserrat">Filters</h3>
-                    <motion.button
-                      onClick={() => setShowFilters(false)}
-                      className="p-2 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-full transition-colors"
-                      whileHover={{ scale: 1.1, rotate: 90 }}
-                      whileTap={{ scale: 0.9 }}
-                    >
-                      <X className="h-5 w-5 text-gray-600 dark:text-gray-400" />
-                    </motion.button>
-                  </div>
+              <option value="">Any type</option>
+              <option value="bedsitter">Bedsitter</option>
+              <option value="1bed">1 Bedroom</option>
+              <option value="2bed">2 Bedrooms</option>
+              <option value="3bed">3+ Bedrooms</option>
+            </select>
+            <ChevronDown className="absolute right-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-gray-400 pointer-events-none" />
+          </div>
 
-                  <div className="space-y-8">
-                    {/* Bedrooms */}
-                    <div>
-                      <label className="block text-sm font-semibold text-gray-700 dark:text-gray-300 mb-3 font-montserrat">
-                        Bedrooms
-                      </label>
-                      <div className="grid grid-cols-5 gap-3">
-                        {['Any', '1', '2', '3', '4+'].map((bed) => (
-                          <motion.button
-                            key={bed}
-                            onClick={() => setSelectedBedrooms(bed)}
-                            className={`px-4 py-3 rounded-xl border-2 transition-all text-center font-medium font-nunito ${
-                              selectedBedrooms === bed 
-                                ? 'border-blue-500 bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400' 
-                                : 'border-gray-300 dark:border-gray-600 hover:border-gray-400 dark:hover:border-gray-500 hover:bg-gray-50 dark:hover:bg-gray-700 text-gray-700 dark:text-gray-300'
-                            }`}
-                            whileHover={{ scale: 1.05 }}
-                            whileTap={{ scale: 0.95 }}
-                          >
-                            {bed}
-                          </motion.button>
-                        ))}
-                      </div>
-                    </div>
+          {/* Budget pill */}
+          <div className="hidden md:block relative">
+            <select
+              value={budget}
+              onChange={e => setBudget(e.target.value)}
+              className="appearance-none pl-4 pr-8 py-2.5 rounded-full border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 text-sm text-gray-700 dark:text-gray-300 focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary cursor-pointer transition"
+            >
+              <option value="">Any budget</option>
+              <option value="20">Under KES 20K</option>
+              <option value="50">KES 20K – 50K</option>
+              <option value="100">KES 50K – 100K</option>
+              <option value="100+">KES 100K+</option>
+            </select>
+            <ChevronDown className="absolute right-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-gray-400 pointer-events-none" />
+          </div>
 
-                    {/* Amenities */}
-                    <div>
-                      <label className="block text-sm font-semibold text-gray-700 dark:text-gray-300 mb-3 font-montserrat">
-                        Amenities
-                      </label>
-                      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3">
-                        {[
-                          { icon: Wifi, label: 'WiFi' },
-                          { icon: Car, label: 'Parking' },
-                          { icon: Dumbbell, label: 'Gym' },
-                          { icon: Shield, label: 'Security' },
-                          { icon: Home, label: 'Furnished' }
-                        ].map((amenity) => (
-                          <motion.button
-                            key={amenity.label}
-                            onClick={() => toggleAmenity(amenity.label)}
-                            className={`flex flex-col items-center justify-center p-4 rounded-xl border-2 transition-all space-y-2 ${
-                              selectedAmenities.includes(amenity.label)
-                                ? 'border-blue-500 bg-blue-50 dark:bg-blue-900/30'
-                                : 'border-gray-300 dark:border-gray-600 hover:border-gray-400 dark:hover:border-gray-500 hover:bg-gray-50 dark:hover:bg-gray-700'
-                            }`}
-                            whileHover={{ scale: 1.05, y: -2 }}
-                            whileTap={{ scale: 0.95 }}
-                          >
-                            <amenity.icon className={`h-6 w-6 ${
-                              selectedAmenities.includes(amenity.label)
-                                ? 'text-blue-600 dark:text-blue-400'
-                                : 'text-gray-500 dark:text-gray-400'
-                            }`} />
-                            <span className={`text-xs font-medium font-nunito ${
-                              selectedAmenities.includes(amenity.label)
-                                ? 'text-blue-600 dark:text-blue-400'
-                                : 'text-gray-700 dark:text-gray-300'
-                            }`}>{amenity.label}</span>
-                          </motion.button>
-                        ))}
-                      </div>
-                    </div>
-
-                    {/* Price Range Slider */}
-                    <div>
-                      <label className="block text-sm font-semibold text-gray-700 dark:text-gray-300 mb-3 font-montserrat">
-                        Price Range
-                      </label>
-                      <div className="space-y-4">
-                        <div className="flex items-center justify-between text-sm font-nunito">
-                          <span className="text-gray-600 dark:text-gray-400">KES 10,000</span>
-                          <span className="text-gray-900 dark:text-gray-100 font-semibold text-lg">KES {priceRange.toLocaleString()}</span>
-                          <span className="text-gray-600 dark:text-gray-400">KES 200,000</span>
-                        </div>
-                        <input 
-                          type="range" 
-                          min="10000" 
-                          max="200000"
-                          value={priceRange}
-                          onChange={(e) => setPriceRange(Number(e.target.value))}
-                          className="w-full h-2 bg-gray-200 dark:bg-gray-700 rounded-lg appearance-none cursor-pointer accent-blue-600"
-                        />
-                      </div>
-                    </div>
-
-                    {/* Distance */}
-                    <div>
-                      <label className="block text-sm font-semibold text-gray-700 dark:text-gray-300 mb-3 font-montserrat">
-                        Distance from CBD
-                      </label>
-                      <div className="grid grid-cols-4 gap-3">
-                        {['1km', '2km', '5km', '10km+'].map((distance) => (
-                          <motion.button
-                            key={distance}
-                            onClick={() => setSelectedDistance(distance)}
-                            className={`px-4 py-3 rounded-xl border-2 transition-all text-center font-medium font-nunito ${
-                              selectedDistance === distance
-                                ? 'border-blue-500 bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400'
-                                : 'border-gray-300 dark:border-gray-600 hover:border-gray-400 dark:hover:border-gray-500 hover:bg-gray-50 dark:hover:bg-gray-700 text-gray-700 dark:text-gray-300'
-                            }`}
-                            whileHover={{ scale: 1.05 }}
-                            whileTap={{ scale: 0.95 }}
-                          >
-                            {distance}
-                          </motion.button>
-                        ))}
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Action Buttons */}
-                  <div className="flex items-center justify-between mt-8 pt-6 border-t border-gray-200 dark:border-gray-700">
-                    <motion.button
-                      className="text-sm font-medium text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-100 underline font-nunito"
-                      whileHover={{ scale: 1.05 }}
-                      whileTap={{ scale: 0.95 }}
-                      onClick={() => {
-                        setSelectedBedrooms('Any')
-                        setSelectedAmenities([])
-                        setSelectedDistance('')
-                        setPriceRange(100000)
-                      }}
-                    >
-                      Clear all
-                    </motion.button>
-                    <div className="flex gap-3">
-                      <motion.div whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.95 }}>
-                        <Button variant="outline" className="border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700 font-montserrat">
-                          Save Search
-                        </Button>
-                      </motion.div>
-                      <motion.div whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.95 }}>
-                        <Button className="bg-gradient-to-r from-blue-600 to-purple-600 hover:from-blue-700 hover:to-purple-700 text-white px-8 font-montserrat">
-                          Show 245 properties
-                        </Button>
-                      </motion.div>
-                    </div>
-                  </div>
-                </CardContent>
-              </Card>
-            </motion.div>
-          )}
-        </AnimatePresence>
+          {/* Filters button */}
+          <motion.button
+            onClick={() => setShowFilters(v => !v)}
+            whileTap={{ scale: 0.97 }}
+            className={`flex items-center gap-2 pl-4 pr-4 py-2.5 rounded-full border text-sm font-medium transition ml-auto shrink-0 ${
+              showFilters || activeFilterCount > 0
+                ? 'border-gray-900 dark:border-white bg-gray-900 dark:bg-white text-white dark:text-gray-900'
+                : 'border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 text-gray-700 dark:text-gray-300 hover:border-gray-400'
+            }`}
+          >
+            <SlidersHorizontal className="h-4 w-4" />
+            <span>Filters</span>
+            {activeFilterCount > 0 && (
+              <span className={`text-xs w-5 h-5 rounded-full flex items-center justify-center font-semibold ${
+                showFilters || activeFilterCount > 0
+                  ? 'bg-white dark:bg-gray-900 text-gray-900 dark:text-white'
+                  : 'bg-gray-900 text-white'
+              }`}>
+                {activeFilterCount}
+              </span>
+            )}
+          </motion.button>
+        </div>
       </div>
-    </section>
+
+      {/* Filter panel */}
+      <AnimatePresence>
+        {showFilters && (
+          <motion.div
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: 'auto', opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            transition={{ duration: 0.25, ease: 'easeInOut' }}
+            className="overflow-hidden border-t border-gray-100 dark:border-gray-800"
+          >
+            <div className="container mx-auto px-4 sm:px-6 lg:px-8 py-6">
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-8">
+
+                {/* Bedrooms */}
+                <div>
+                  <p className="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider mb-3">
+                    Bedrooms
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    {bedroomOptions.map(bed => (
+                      <button
+                        key={bed}
+                        onClick={() => setSelectedBedrooms(bed)}
+                        className={`px-3.5 py-1.5 rounded-full text-sm border transition ${
+                          selectedBedrooms === bed
+                            ? 'border-gray-900 dark:border-white bg-gray-900 dark:bg-white text-white dark:text-gray-900 font-medium'
+                            : 'border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 hover:border-gray-400'
+                        }`}
+                      >
+                        {bed}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Price range */}
+                <div>
+                  <p className="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider mb-3">
+                    Max price
+                  </p>
+                  <div className="space-y-3">
+                    <div className="flex justify-between text-sm">
+                      <span className="text-gray-500 dark:text-gray-400">KES 10K</span>
+                      <span className="font-semibold text-gray-900 dark:text-gray-100">
+                        KES {priceRange.toLocaleString()}
+                      </span>
+                      <span className="text-gray-500 dark:text-gray-400">200K</span>
+                    </div>
+                    <input
+                      type="range"
+                      min="10000"
+                      max="200000"
+                      step="5000"
+                      value={priceRange}
+                      onChange={e => setPriceRange(Number(e.target.value))}
+                      className="w-full h-1.5 bg-gray-200 dark:bg-gray-700 rounded-full appearance-none cursor-pointer accent-gray-900 dark:accent-white"
+                    />
+                  </div>
+                </div>
+
+                {/* Amenities */}
+                <div>
+                  <p className="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider mb-3">
+                    Amenities
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    {amenities.map(({ icon: Icon, label }) => (
+                      <button
+                        key={label}
+                        onClick={() => toggleAmenity(label)}
+                        className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-sm border transition ${
+                          selectedAmenities.includes(label)
+                            ? 'border-gray-900 dark:border-white bg-gray-900 dark:bg-white text-white dark:text-gray-900 font-medium'
+                            : 'border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 hover:border-gray-400'
+                        }`}
+                      >
+                        <Icon className="h-3.5 w-3.5" />
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Distance */}
+                <div>
+                  <p className="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider mb-3">
+                    Distance from CBD
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    {distanceOptions.map(d => (
+                      <button
+                        key={d}
+                        onClick={() => setSelectedDistance(selectedDistance === d ? '' : d)}
+                        className={`px-3.5 py-1.5 rounded-full text-sm border transition ${
+                          selectedDistance === d
+                            ? 'border-gray-900 dark:border-white bg-gray-900 dark:bg-white text-white dark:text-gray-900 font-medium'
+                            : 'border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 hover:border-gray-400'
+                        }`}
+                      >
+                        {d}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              {/* Footer actions */}
+              <div className="flex items-center justify-between mt-6 pt-5 border-t border-gray-100 dark:border-gray-800">
+                <button
+                  onClick={clearAll}
+                  className="text-sm font-medium text-gray-700 dark:text-gray-300 underline underline-offset-2 hover:text-gray-900 dark:hover:text-white transition"
+                >
+                  Clear all
+                </button>
+                <div className="flex gap-3">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="rounded-full border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300"
+                    onClick={() => setShowFilters(false)}
+                  >
+                    Cancel
+                  </Button>
+                  <Button
+                    size="sm"
+                    className="rounded-full bg-gray-900 dark:bg-white text-white dark:text-gray-900 hover:bg-gray-800 dark:hover:bg-gray-100 px-6"
+                    onClick={() => setShowFilters(false)}
+                  >
+                    Show results
+                  </Button>
+                </div>
+              </div>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
   )
 }
