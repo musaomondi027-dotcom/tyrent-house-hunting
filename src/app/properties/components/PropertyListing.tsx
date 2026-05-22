@@ -1,37 +1,21 @@
 "use client"
 
-import { useState, useEffect, useRef } from "react"
+import { useState, useEffect, useRef, useCallback } from "react"
 import { motion, AnimatePresence } from "framer-motion"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { Button } from "@/components/ui/button"
-import { Card, CardContent } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { PageRoutes } from "@/constants/page-routes"
 import {
-  MapPin,
-  Star,
-  Heart,
-  BedDouble,
-  Bath,
-  Maximize,
-  CheckCircle2,
-  Search,
-  SlidersHorizontal,
-  Home,
-  X,
-  Video,
-  ChevronDown,
-  Wifi,
-  Car,
-  Dumbbell,
-  Shield,
+  MapPin, Star, Heart, BedDouble, Bath, Maximize, CheckCircle2,
+  Search, SlidersHorizontal, Home, Video, ChevronDown, Wifi, Car,
+  Dumbbell, Shield, X, ArrowRight, Loader2,
 } from "lucide-react"
 import { getFavorites, setFavorites as persistFavorites, toggleFavorite as toggleFav } from "@/lib/user-preferences"
 import { ApiError } from "@/lib/api/client"
 import { backendListApartments, backendSearchApartments, type BackendApartment, type BackendUnit } from "@/lib/api/properties"
 
-// ─── Amenity filter options ──────────────────────────────────────────────────
 const amenityOptions = [
   { icon: Wifi, label: "WiFi" },
   { icon: Car, label: "Parking" },
@@ -39,17 +23,13 @@ const amenityOptions = [
   { icon: Shield, label: "Security" },
   { icon: Home, label: "Furnished" },
 ]
-
 const bedroomOptions = ["Any", "Studio", "1", "2", "3", "4+"]
 const distanceOptions = ["1 km", "2 km", "5 km", "10 km+"]
+const PAGE_SIZE = 6
 
 export default function PropertiesListing() {
   const router = useRouter()
-
-  // Favorites
   const [favorites, setFavorites] = useState<string[]>([])
-
-  // Filter state
   const [location, setLocation] = useState("")
   const [selectedArea, setSelectedArea] = useState("All Areas")
   const [selectedType, setSelectedType] = useState("All Types")
@@ -58,160 +38,91 @@ export default function PropertiesListing() {
   const [selectedDistance, setSelectedDistance] = useState("")
   const [priceRange, setPriceRange] = useState(500000)
   const [showFilters, setShowFilters] = useState(false)
-
-  // Data
   const [apartments, setApartments] = useState<BackendApartment[]>([])
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState<string | null>(null)
-  const [displayCount, setDisplayCount] = useState(6)
-  const [isLoadingMore, setIsLoadingMore] = useState(false)
-  const observerTarget = useRef(null)
+  const [displayCount, setDisplayCount] = useState(PAGE_SIZE)
+  const [loadingMore, setLoadingMore] = useState(false)
 
-  const areas = [
-    "All Areas", "Kilimani", "Westlands", "Karen", "Lavington",
-    "Ruiru", "Runda", "South B", "Kileleshwa", "Roysambu",
-    "Upperhill", "Mirema", "Thika", "Juja",
-  ]
-  const propertyTypes = ["All Types", "Bedsitter", "1 Bedroom", "2 Bedrooms", "3 Bedrooms", "4+ Bedrooms"]
+  const areas = ["All Areas","Kilimani","Westlands","Karen","Lavington","Ruiru","Runda","South B","Kileleshwa","Roysambu","Upperhill","Mirema","Thika","Juja"]
+  const propertyTypes = ["All Types","Bedsitter","1 Bedroom","2 Bedrooms","3 Bedrooms","4+ Bedrooms"]
 
-  // ── Helpers ────────────────────────────────────────────────────────────────
   const API_BASE = (process.env.NEXT_PUBLIC_API_BASE_URL || "http://127.0.0.1:8000").replace(/\/+$/, "")
-  const absolutizeUrl = (url?: string | null) => {
-    if (!url) return ""
-    return url.startsWith("http://") || url.startsWith("https://") ? url : `${API_BASE}${url.startsWith("/") ? "" : "/"}${url}`
+  const abs = (url?: string | null) => !url ? "" : url.startsWith("http") ? url : `${API_BASE}${url.startsWith("/") ? "" : "/"}${url}`
+
+  const parseBedrooms = (t?: string | null) => {
+    const s = String(t || "").toLowerCase()
+    if (!s) return null
+    if (s.includes("bedsitter") || s.includes("studio")) return 0
+    const m = s.match(/(\d+)/); return m ? Number(m[1]) : null
   }
 
-  const parseBedrooms = (unitType?: string | null) => {
-    const t = String(unitType || "").toLowerCase()
-    if (!t) return null
-    if (t.includes("bedsitter") || t.includes("studio")) return 0
-    const m = t.match(/(\d+)/)
-    return m ? Number(m[1]) : null
-  }
-
-  const toUnitTypeLabel = (unitType?: string | null) => {
-    const raw = String(unitType || "").trim()
-    if (!raw) return "Unit"
+  const toUnitTypeLabel = (t?: string | null) => {
+    const raw = String(t || "").trim(); if (!raw) return "Unit"
     const lower = raw.toLowerCase()
     if (lower === "bedsitter" || lower === "studio") return "Bedsitter"
     if (/^\d+\s*bed(room)?s?$/i.test(lower)) return raw.replace(/bedroom/i, "Bedroom")
-    if (/^\d+bed(room)?$/i.test(lower)) {
-      const n = lower.match(/\d+/)?.[0] ?? ""
-      return `${n} Bedroom`
-    }
+    if (/^\d+bed(room)?$/i.test(lower)) { const n = lower.match(/\d+/)?.[0] ?? ""; return `${n} Bedroom` }
     return raw
   }
 
   const uniqueById = (items: BackendApartment[]) => {
     const map = new Map<string, BackendApartment>()
-    for (const item of items) {
-      if (!item?.id) continue
-      if (!map.has(item.id)) map.set(item.id, item)
-    }
+    for (const item of items) { if (item?.id && !map.has(item.id)) map.set(item.id, item) }
     return Array.from(map.values())
   }
 
   const cheapestUnit = (units?: BackendUnit[]) => {
-    if (!Array.isArray(units) || units.length === 0) return null
-    let best: BackendUnit | null = null
-    let bestPrice = Number.POSITIVE_INFINITY
+    if (!Array.isArray(units) || !units.length) return null
+    let best: BackendUnit | null = null; let bestPrice = Infinity
     for (const u of units) {
-      const p = Number((u as any).price_per_month ?? Number.POSITIVE_INFINITY)
+      const p = Number((u as any).price_per_month ?? Infinity)
       if (Number.isFinite(p) && p < bestPrice) { bestPrice = p; best = u }
     }
     return best
   }
 
-  // ── Filter logic ───────────────────────────────────────────────────────────
   const filteredApartments = uniqueById(apartments).filter(a => {
     const address = (a.address ?? "").toString()
     const matchesArea = selectedArea === "All Areas" || address.toLowerCase().includes(selectedArea.toLowerCase())
-
     const unit = cheapestUnit(a.units)
     const beds = parseBedrooms(unit?.type ?? null)
-    const matchesType =
-      selectedType === "All Types" ||
-      (selectedType === "Bedsitter" && beds === 0) ||
-      (selectedType === "1 Bedroom" && beds === 1) ||
-      (selectedType === "2 Bedrooms" && beds === 2) ||
-      (selectedType === "3 Bedrooms" && beds === 3) ||
-      (selectedType === "4+ Bedrooms" && typeof beds === "number" && beds >= 4)
-
+    const matchesType = selectedType === "All Types" || (selectedType === "Bedsitter" && beds === 0) || (selectedType === "1 Bedroom" && beds === 1) || (selectedType === "2 Bedrooms" && beds === 2) || (selectedType === "3 Bedrooms" && beds === 3) || (selectedType === "4+ Bedrooms" && typeof beds === "number" && beds >= 4)
     const price = Number(unit?.price_per_month ?? 0)
     const matchesPrice = !price || price <= priceRange
-    const matchesBedrooms =
-      selectedBedrooms === "Any" ||
-      (selectedBedrooms === "Studio" && beds === 0) ||
-      (selectedBedrooms === "4+" && typeof beds === "number" && beds >= 4) ||
-      (typeof beds === "number" && selectedBedrooms === String(beds))
-
+    const matchesBedrooms = selectedBedrooms === "Any" || (selectedBedrooms === "Studio" && beds === 0) || (selectedBedrooms === "4+" && typeof beds === "number" && beds >= 4) || (typeof beds === "number" && selectedBedrooms === String(beds))
     return matchesArea && matchesType && matchesPrice && matchesBedrooms
   })
 
   const displayedProperties = filteredApartments.slice(0, displayCount)
   const hasMore = displayCount < filteredApartments.length
+  const activeFilterCount = [selectedBedrooms !== "Any", selectedAmenities.length > 0, selectedDistance !== "", priceRange !== 500000].filter(Boolean).length
 
-  const activeFilterCount = [
-    selectedBedrooms !== "Any",
-    selectedAmenities.length > 0,
-    selectedDistance !== "",
-    priceRange !== 500000,
-  ].filter(Boolean).length
+  const clearAll = () => { setSelectedBedrooms("Any"); setSelectedAmenities([]); setSelectedDistance(""); setPriceRange(500000) }
+  const toggleAmenity = (label: string) => setSelectedAmenities(prev => prev.includes(label) ? prev.filter(a => a !== label) : [...prev, label])
 
-  const clearAll = () => {
-    setSelectedBedrooms("Any")
-    setSelectedAmenities([])
-    setSelectedDistance("")
-    setPriceRange(500000)
-  }
-
-  const toggleAmenity = (label: string) => {
-    setSelectedAmenities(prev =>
-      prev.includes(label) ? prev.filter(a => a !== label) : [...prev, label]
-    )
-  }
-
-  // ── Side effects ───────────────────────────────────────────────────────────
-  useEffect(() => {
-    const observer = new IntersectionObserver(entries => {
-      if (entries[0].isIntersecting && hasMore && !isLoadingMore) {
-        setIsLoadingMore(true)
-        setTimeout(() => { setDisplayCount(prev => prev + 6); setIsLoadingMore(false) }, 600)
-      }
-    }, { threshold: 0.5 })
-    if (observerTarget.current) observer.observe(observerTarget.current)
-    return () => { if (observerTarget.current) observer.unobserve(observerTarget.current) }
-  }, [hasMore, isLoadingMore])
+  const handleLoadMore = useCallback(() => {
+    setLoadingMore(true)
+    setTimeout(() => { setDisplayCount(p => p + PAGE_SIZE); setLoadingMore(false) }, 400)
+  }, [])
 
   useEffect(() => { setFavorites(getFavorites()) }, [])
   useEffect(() => { persistFavorites(favorites) }, [favorites])
+  useEffect(() => { setDisplayCount(PAGE_SIZE) }, [selectedArea, selectedBedrooms, selectedType, priceRange])
 
   useEffect(() => {
     let cancelled = false
     const load = async () => {
       setLoading(true); setLoadError(null)
       try {
-        const beds =
-          selectedBedrooms === "Any" ? undefined :
-          selectedBedrooms === "4+" ? 4 :
-          selectedBedrooms === "Studio" ? 0 :
-          parseInt(selectedBedrooms)
-
+        const beds = selectedBedrooms === "Any" ? undefined : selectedBedrooms === "4+" ? 4 : selectedBedrooms === "Studio" ? 0 : parseInt(selectedBedrooms)
         const shouldSearch = selectedArea !== "All Areas" || selectedBedrooms !== "Any" || selectedType !== "All Types"
         const data = shouldSearch
-          ? await backendSearchApartments({
-              location: selectedArea !== "All Areas" ? selectedArea : undefined,
-              max_price: priceRange,
-              beds: typeof beds === "number" && Number.isFinite(beds) ? beds : undefined,
-            })
+          ? await backendSearchApartments({ location: selectedArea !== "All Areas" ? selectedArea : undefined, max_price: priceRange, beds: typeof beds === "number" && Number.isFinite(beds) ? beds : undefined })
           : await backendListApartments()
-
-        if (!cancelled) { setApartments(Array.isArray(data) ? uniqueById(data) : []); setDisplayCount(6) }
+        if (!cancelled) setApartments(Array.isArray(data) ? uniqueById(data) : [])
       } catch (err) {
-        const msg =
-          err instanceof ApiError && err.status === 403
-            ? "You need to sign in to view properties."
-            : err instanceof Error ? err.message : "Failed to load properties."
+        const msg = err instanceof ApiError && err.status === 403 ? "Sign in to view properties." : err instanceof Error ? err.message : "Failed to load."
         if (!cancelled) { setLoadError(msg); setApartments([]) }
       } finally {
         if (!cancelled) setLoading(false)
@@ -221,164 +132,123 @@ export default function PropertiesListing() {
     return () => { cancelled = true }
   }, [selectedArea, selectedBedrooms, selectedType, priceRange])
 
-  // ── Render ─────────────────────────────────────────────────────────────────
   return (
-    <div className="bg-background">
+    <div className="bg-background min-h-screen">
 
-      {/* ── Sticky search / filter bar ── */}
-      <div className="bg-white dark:bg-gray-950 border-b border-gray-200 dark:border-gray-800 sticky top-16 z-30">
+      {/* ── Sticky filter bar ── */}
+      <div className="sticky top-16 z-30 bg-background/95 backdrop-blur-md border-b border-border/60 shadow-sm">
         <div className="container mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex items-center gap-3 py-3">
 
-            {/* Text search */}
-            <div className="relative flex-1 max-w-xs">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
+            {/* Search input */}
+            <div className="relative flex-1 p-2 max-w-sm">
+              <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
               <input
                 type="text"
                 value={location}
                 onChange={e => setLocation(e.target.value)}
                 placeholder="Search location…"
-                className="w-full pl-9 pr-4 py-2.5 rounded-full border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 text-sm text-gray-900 dark:text-gray-100 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary transition"
+                className="w-full pl-10 pr-4 py-2.5 rounded-full border border-border bg-background text-sm placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary/50 transition-all font-nunito"
               />
             </div>
 
-            <div className="hidden md:block h-8 w-px bg-gray-200 dark:bg-gray-700" />
+            <div className="hidden md:block h-6 w-px bg-border" />
 
-            {/* Area select */}
+            {/* Area */}
             <div className="hidden md:block relative">
-              <select
-                value={selectedArea}
-                onChange={e => setSelectedArea(e.target.value)}
-                className="appearance-none pl-4 pr-8 py-2.5 rounded-full border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 text-sm text-gray-700 dark:text-gray-300 focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary cursor-pointer transition"
-              >
+              <select value={selectedArea} onChange={e => setSelectedArea(e.target.value)}
+                className="appearance-none pl-4 pr-8 py-2.5 rounded-full border border-border bg-background text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary/50 cursor-pointer transition-all font-nunito">
                 {areas.map(a => <option key={a} value={a}>{a}</option>)}
               </select>
-              <ChevronDown className="absolute right-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-gray-400 pointer-events-none" />
+              <ChevronDown className="absolute right-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground pointer-events-none" />
             </div>
 
-            {/* Type select */}
+            {/* Type */}
             <div className="hidden md:block relative">
-              <select
-                value={selectedType}
-                onChange={e => setSelectedType(e.target.value)}
-                className="appearance-none pl-4 pr-8 py-2.5 rounded-full border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 text-sm text-gray-700 dark:text-gray-300 focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary cursor-pointer transition"
-              >
+              <select value={selectedType} onChange={e => setSelectedType(e.target.value)}
+                className="appearance-none pl-4 pr-8 py-2.5 rounded-full border border-border bg-background text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary/50 cursor-pointer transition-all font-nunito">
                 {propertyTypes.map(t => <option key={t} value={t}>{t}</option>)}
               </select>
-              <ChevronDown className="absolute right-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-gray-400 pointer-events-none" />
+              <ChevronDown className="absolute right-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground pointer-events-none" />
             </div>
 
-            {/* Filters button */}
-            <motion.button
+            {/* Filters toggle */}
+            <button
               onClick={() => setShowFilters(v => !v)}
-              whileTap={{ scale: 0.97 }}
-              className={`flex items-center gap-2 pl-4 pr-4 py-2.5 rounded-full border text-sm font-medium transition ml-auto shrink-0 ${
+              className={`ml-auto flex items-center gap-2 px-4 py-2.5 rounded-full border text-sm font-medium transition-all font-nunito ${
                 showFilters || activeFilterCount > 0
-                  ? "border-gray-900 dark:border-white bg-gray-900 dark:bg-white text-white dark:text-gray-900"
-                  : "border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 text-gray-700 dark:text-gray-300 hover:border-gray-400"
+                  ? "border-foreground bg-foreground text-background"
+                  : "border-border text-foreground hover:border-foreground/50"
               }`}
             >
               <SlidersHorizontal className="h-4 w-4" />
               <span className="hidden sm:inline">Filters</span>
               {activeFilterCount > 0 && (
-                <span className={`text-xs w-5 h-5 rounded-full flex items-center justify-center font-semibold ${
-                  showFilters || activeFilterCount > 0
-                    ? "bg-white dark:bg-gray-900 text-gray-900 dark:text-white"
-                    : "bg-gray-900 text-white"
-                }`}>
+                <span className={`text-[11px] w-5 h-5 rounded-full flex items-center justify-center font-bold ${showFilters || activeFilterCount > 0 ? "bg-background text-foreground" : "bg-foreground text-background"}`}>
                   {activeFilterCount}
                 </span>
               )}
-            </motion.button>
+            </button>
           </div>
         </div>
 
-        {/* ── Collapsible advanced filters ── */}
+        {/* Advanced filters panel */}
         <AnimatePresence>
           {showFilters && (
             <motion.div
               initial={{ height: 0, opacity: 0 }}
               animate={{ height: "auto", opacity: 1 }}
               exit={{ height: 0, opacity: 0 }}
-              transition={{ duration: 0.25, ease: "easeInOut" }}
-              className="overflow-hidden border-t border-gray-100 dark:border-gray-800"
+              transition={{ duration: 0.22 }}
+              className="overflow-hidden border-t border-border/60"
             >
               <div className="container mx-auto px-4 sm:px-6 lg:px-8 py-6">
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-8">
 
-                  {/* Bedrooms */}
                   <div>
-                    <p className="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider mb-3">Bedrooms</p>
+                    <p className="text-[10px] font-bold tracking-[0.2em] uppercase text-muted-foreground mb-3 font-nunito">Bedrooms</p>
                     <div className="flex flex-wrap gap-2">
                       {bedroomOptions.map(bed => (
-                        <button
-                          key={bed}
-                          onClick={() => setSelectedBedrooms(bed)}
-                          className={`px-3.5 py-1.5 rounded-full text-sm border transition ${
-                            selectedBedrooms === bed
-                              ? "border-gray-900 dark:border-white bg-gray-900 dark:bg-white text-white dark:text-gray-900 font-medium"
-                              : "border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 hover:border-gray-400"
-                          }`}
-                        >
+                        <button key={bed} onClick={() => setSelectedBedrooms(bed)}
+                          className={`px-3.5 py-1.5 rounded-full text-sm border transition-all font-nunito ${selectedBedrooms === bed ? "border-foreground bg-foreground text-background font-medium" : "border-border text-muted-foreground hover:border-foreground/40 hover:text-foreground"}`}>
                           {bed}
                         </button>
                       ))}
                     </div>
                   </div>
 
-                  {/* Price range */}
                   <div>
-                    <p className="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider mb-3">Max price</p>
+                    <p className="text-[10px] font-bold tracking-[0.2em] uppercase text-muted-foreground mb-3 font-nunito">Max price</p>
                     <div className="space-y-3">
-                      <div className="flex justify-between text-sm">
-                        <span className="text-gray-500 dark:text-gray-400">KES 10K</span>
-                        <span className="font-semibold text-gray-900 dark:text-gray-100">KES {(priceRange / 1000).toFixed(0)}K</span>
-                        <span className="text-gray-500 dark:text-gray-400">500K</span>
+                      <div className="flex justify-between text-sm font-nunito">
+                        <span className="text-muted-foreground">10K</span>
+                        <span className="font-bold text-foreground">KES {(priceRange / 1000).toFixed(0)}K</span>
+                        <span className="text-muted-foreground">500K</span>
                       </div>
-                      <input
-                        type="range" min="10000" max="500000" step="5000"
-                        value={priceRange}
+                      <input type="range" min="10000" max="500000" step="5000" value={priceRange}
                         onChange={e => setPriceRange(Number(e.target.value))}
-                        className="w-full h-1.5 bg-gray-200 dark:bg-gray-700 rounded-full appearance-none cursor-pointer accent-gray-900 dark:accent-white"
-                      />
+                        className="w-full h-1 bg-border rounded-full appearance-none cursor-pointer accent-foreground" />
                     </div>
                   </div>
 
-                  {/* Amenities */}
                   <div>
-                    <p className="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider mb-3">Amenities</p>
+                    <p className="text-[10px] font-bold tracking-[0.2em] uppercase text-muted-foreground mb-3 font-nunito">Amenities</p>
                     <div className="flex flex-wrap gap-2">
                       {amenityOptions.map(({ icon: Icon, label }) => (
-                        <button
-                          key={label}
-                          onClick={() => toggleAmenity(label)}
-                          className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-sm border transition ${
-                            selectedAmenities.includes(label)
-                              ? "border-gray-900 dark:border-white bg-gray-900 dark:bg-white text-white dark:text-gray-900 font-medium"
-                              : "border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 hover:border-gray-400"
-                          }`}
-                        >
-                          <Icon className="h-3.5 w-3.5" />
-                          {label}
+                        <button key={label} onClick={() => toggleAmenity(label)}
+                          className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-sm border transition-all font-nunito ${selectedAmenities.includes(label) ? "border-foreground bg-foreground text-background font-medium" : "border-border text-muted-foreground hover:border-foreground/40 hover:text-foreground"}`}>
+                          <Icon className="h-3 w-3" />{label}
                         </button>
                       ))}
                     </div>
                   </div>
 
-                  {/* Distance */}
                   <div>
-                    <p className="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider mb-3">Distance from CBD</p>
+                    <p className="text-[10px] font-bold tracking-[0.2em] uppercase text-muted-foreground mb-3 font-nunito">Distance from CBD</p>
                     <div className="flex flex-wrap gap-2">
                       {distanceOptions.map(d => (
-                        <button
-                          key={d}
-                          onClick={() => setSelectedDistance(selectedDistance === d ? "" : d)}
-                          className={`px-3.5 py-1.5 rounded-full text-sm border transition ${
-                            selectedDistance === d
-                              ? "border-gray-900 dark:border-white bg-gray-900 dark:bg-white text-white dark:text-gray-900 font-medium"
-                              : "border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 hover:border-gray-400"
-                          }`}
-                        >
+                        <button key={d} onClick={() => setSelectedDistance(selectedDistance === d ? "" : d)}
+                          className={`px-3.5 py-1.5 rounded-full text-sm border transition-all font-nunito ${selectedDistance === d ? "border-foreground bg-foreground text-background font-medium" : "border-border text-muted-foreground hover:border-foreground/40 hover:text-foreground"}`}>
                           {d}
                         </button>
                       ))}
@@ -386,28 +256,16 @@ export default function PropertiesListing() {
                   </div>
                 </div>
 
-                {/* Filter actions */}
-                <div className="flex items-center justify-between mt-6 pt-5 border-t border-gray-100 dark:border-gray-800">
-                  <button
-                    onClick={clearAll}
-                    className="text-sm font-medium text-gray-700 dark:text-gray-300 underline underline-offset-2 hover:text-gray-900 dark:hover:text-white transition"
-                  >
+                <div className="flex items-center justify-between mt-6 pt-5 border-t border-border/60">
+                  <button onClick={clearAll} className="text-sm font-medium text-muted-foreground underline underline-offset-2 hover:text-foreground transition font-nunito">
                     Clear all
                   </button>
-                  <div className="flex gap-3">
-                    <Button
-                      variant="outline" size="sm"
-                      className="rounded-full border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300"
-                      onClick={() => setShowFilters(false)}
-                    >
+                  <div className="flex gap-2">
+                    <Button variant="outline" size="sm" className="rounded-full bg-transparent font-nunito" onClick={() => setShowFilters(false)}>
                       Cancel
                     </Button>
-                    <Button
-                      size="sm"
-                      className="rounded-full bg-gray-900 dark:bg-white text-white dark:text-gray-900 hover:bg-gray-800 dark:hover:bg-gray-100 px-6"
-                      onClick={() => setShowFilters(false)}
-                    >
-                      Show {filteredApartments.length} properties
+                    <Button size="sm" className="rounded-full bg-foreground text-background hover:bg-foreground/90 px-6 font-nunito" onClick={() => setShowFilters(false)}>
+                      Show {filteredApartments.length} results
                     </Button>
                   </div>
                 </div>
@@ -421,175 +279,207 @@ export default function PropertiesListing() {
       <div className="container mx-auto px-4 sm:px-6 lg:px-8 py-8">
 
         {loadError && (
-          <div className="mb-6 rounded-xl border border-border bg-card p-4">
-            <p className="text-sm text-muted-foreground">{loadError}</p>
+          <div className="mb-6 rounded-2xl border border-red-200 dark:border-red-900 bg-red-50 dark:bg-red-950/20 p-4">
+            <p className="text-sm text-red-700 dark:text-red-400 font-nunito">{loadError}</p>
           </div>
         )}
 
-        {/* Results count */}
+        {/* Result count + active filters */}
         {!loading && (
-          <p className="text-sm text-muted-foreground mb-5">
-            {filteredApartments.length} {filteredApartments.length === 1 ? "property" : "properties"} found
-          </p>
+          <div className="flex items-center justify-between mb-6">
+            <p className="text-sm text-muted-foreground font-nunito">
+              <span className="font-bold text-foreground">{filteredApartments.length}</span> {filteredApartments.length === 1 ? "property" : "properties"} found
+            </p>
+            {activeFilterCount > 0 && (
+              <button onClick={clearAll} className="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground font-nunito transition-colors">
+                <X className="h-3 w-3" />Clear filters
+              </button>
+            )}
+          </div>
+        )}
+
+        {/* Loading skeleton */}
+        {loading && (
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
+            {Array.from({ length: 6 }).map((_, i) => (
+              <div key={i} className="rounded-3xl overflow-hidden border border-border animate-pulse">
+                <div className="h-52 bg-muted" />
+                <div className="p-5 space-y-3">
+                  <div className="h-4 bg-muted rounded w-3/4" />
+                  <div className="h-3 bg-muted rounded w-1/2" />
+                  <div className="h-8 bg-muted rounded w-full mt-4" />
+                </div>
+              </div>
+            ))}
+          </div>
         )}
 
         {/* Property grid */}
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
-          {displayedProperties.map((property, index) => {
-            const unit = cheapestUnit(property.units)
-            const beds = parseBedrooms(unit?.type ?? null)
-            const price = Number(unit?.price_per_month ?? 0)
-            const size = Number(unit?.size_sqft ?? 0)
-            const image = absolutizeUrl(property.exterior_image_url || property.exterior_image) || "/placeholder.svg"
-            const verified = (property.verification_status ?? "").toString().toUpperCase() === "VERIFIED"
-            const rating = typeof property.average_rating === "number" ? property.average_rating : 0
-            const reviews = typeof property.review_count === "number" ? property.review_count : 0
-            const availableUnitTypes = Array.from(
-              new Set((property.units ?? []).map(u => toUnitTypeLabel((u as any)?.type)).filter(Boolean))
-            )
-            const amenityPreview = (property.amenities ?? []).map(a => a.name).filter(Boolean).slice(0, 3)
+        {!loading && (
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
+            {displayedProperties.map((property, index) => {
+              const unit = cheapestUnit(property.units)
+              const beds = parseBedrooms(unit?.type ?? null)
+              const price = Number(unit?.price_per_month ?? 0)
+              const size = Number(unit?.size_sqft ?? 0)
+              const image = abs(property.exterior_image_url || property.exterior_image) || "/placeholder.svg"
+              const verified = (property.verification_status ?? "").toString().toUpperCase() === "VERIFIED"
+              const rating = typeof property.average_rating === "number" ? property.average_rating : 0
+              const reviews = typeof property.review_count === "number" ? property.review_count : 0
+              const availableUnitTypes = Array.from(new Set((property.units ?? []).map(u => toUnitTypeLabel((u as any)?.type)).filter(Boolean)))
+              const amenityPreview = (property.amenities ?? []).map(a => a.name).filter(Boolean).slice(0, 3)
+              const isFav = favorites.includes(property.id)
 
-            return (
-              <motion.div
-                key={`${property.id}-${index}`}
-                initial={{ opacity: 0, y: 20 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: Math.min(index * 0.05, 0.5) }}
-              >
-                <Card className="overflow-hidden border-0 shadow-lg hover:shadow-2xl transition-all duration-300 group h-full flex flex-col">
-                  <div className="relative">
-                    <Link href={`${PageRoutes.PROPERTIES}/${property.id}`}>
-                      <img
-                        src={image}
-                        alt={property.name}
-                        className="w-full h-48 object-cover cursor-pointer group-hover:scale-105 transition-transform duration-300"
-                      />
-                    </Link>
-                    <motion.button
-                      onClick={e => { e.preventDefault(); e.stopPropagation(); setFavorites(prev => prev.includes(property.id) ? prev.filter(f => f !== property.id) : [...prev, property.id]); toggleFav(property.id) }}
-                      className="absolute top-3 right-3 p-2.5 rounded-full bg-white/90 backdrop-blur-sm hover:bg-white hover:scale-110 transition-all z-10"
-                      whileTap={{ scale: 0.9 }}
-                    >
-                      <Heart className={`h-5 w-5 ${favorites.includes(property.id) ? "fill-red-500 text-red-500" : "text-gray-700"}`} />
-                    </motion.button>
-                    {verified && (
-                      <Badge className="absolute top-3 left-3 bg-green-500/90 backdrop-blur-sm text-white border-0 z-10">
-                        <CheckCircle2 className="h-3 w-3 mr-1" /> Verified
-                      </Badge>
-                    )}
-                  </div>
-
-                  <Link href={`${PageRoutes.PROPERTIES}/${property.id}`}>
-                    <CardContent className="p-4 cursor-pointer flex-1">
-                      <div className="flex items-start justify-between mb-2">
-                        <div className="flex-1">
-                          <h3 className="font-bold text-base text-foreground line-clamp-1 group-hover:text-primary transition-colors">
-                            {property.name}
-                          </h3>
-                          <div className="flex items-center text-xs text-muted-foreground mt-1">
-                            <MapPin className="h-3.5 w-3.5 mr-1" />
-                            {property.address || "No address provided"}
-                          </div>
-                        </div>
-                      </div>
-
-                      <div className="flex items-center gap-4 text-xs text-muted-foreground mb-3">
-                        <div className="flex items-center">
-                          <BedDouble className="h-3.5 w-3.5 mr-1" />
-                          {typeof beds === "number" ? (beds === 0 ? "Studio" : `${beds} BR`) : "--"}
-                        </div>
-                        <div className="flex items-center">
-                          <Bath className="h-3.5 w-3.5 mr-1" />--
-                        </div>
-                        <div className="flex items-center">
-                          <Maximize className="h-3.5 w-3.5 mr-1" />
-                          {size ? `${size} sqft` : "--"}
-                        </div>
-                      </div>
-
-                      {availableUnitTypes.length > 0 && (
-                        <div className="mb-3">
-                          <p className="text-[11px] text-muted-foreground mb-1">Available unit types</p>
-                          <div className="flex flex-wrap gap-1">
-                            {availableUnitTypes.slice(0, 3).map(t => (
-                              <Badge key={`${property.id}-${t}`} variant="outline" className="text-[10px]">{t}</Badge>
-                            ))}
-                            {availableUnitTypes.length > 3 && (
-                              <Badge variant="outline" className="text-[10px]">+{availableUnitTypes.length - 3}</Badge>
-                            )}
-                          </div>
-                        </div>
-                      )}
-
-                      {amenityPreview.length > 0 && (
-                        <div className="mb-3">
-                          <div className="flex flex-wrap gap-1">
-                            {amenityPreview.map(name => (
-                              <Badge key={`${property.id}-amenity-${name}`} className="text-[10px]" variant="secondary">{name}</Badge>
-                            ))}
-                          </div>
-                        </div>
-                      )}
-
-                      <div className="flex items-center justify-between pt-3 border-t border-border">
-                        <div className="flex items-center gap-1">
-                          <Star className="h-3.5 w-3.5 fill-yellow-400 text-yellow-400" />
-                          <span className="font-semibold text-sm text-foreground">{rating ? rating.toFixed(1) : "--"}</span>
-                          <span className="text-xs text-muted-foreground">({reviews})</span>
-                        </div>
-                        <div className="text-right">
-                          <p className="text-lg font-bold text-foreground">{price ? `KES ${(price / 1000).toFixed(0)}K` : "KES --"}</p>
-                          <p className="text-xs text-muted-foreground">per month</p>
-                        </div>
-                      </div>
-                    </CardContent>
-                  </Link>
-
-                  <div className="px-4 pb-4 flex gap-2">
-                    <Button onClick={() => router.push(PageRoutes.BOOKING(property.id))} className="flex-1 tyrent-gradient text-white text-sm" size="sm">
-                      Book
-                    </Button>
-                    <Button asChild variant="outline" className="flex-1 text-sm bg-transparent" size="sm">
-                      <Link href={`/virtual-tour/${property.id}`}>
-                        <Video className="h-4 w-4 mr-1" />Tour
-                      </Link>
-                    </Button>
-                  </div>
-                </Card>
-              </motion.div>
-            )
-          })}
-        </div>
-
-        {/* Loading dots */}
-        {(isLoadingMore || loading) && (
-          <div className="flex justify-center items-center py-12">
-            <motion.div className="flex space-x-2" initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
-              {[0, 1, 2].map(i => (
+              return (
                 <motion.div
-                  key={i}
-                  className="w-3 h-3 bg-primary rounded-full"
-                  animate={{ y: [0, -10, 0] }}
-                  transition={{ duration: 0.6, repeat: Infinity, delay: i * 0.1 }}
-                />
-              ))}
-            </motion.div>
+                  key={`${property.id}-${index}`}
+                  initial={{ opacity: 0, y: 20 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ delay: Math.min(index * 0.04, 0.3), duration: 0.4 }}
+                  className="group"
+                >
+                  <div className="rounded-3xl overflow-hidden border border-border/50 bg-card hover:border-border hover:shadow-2xl transition-all duration-400 flex flex-col h-full">
+
+                    {/* Image */}
+                    <div className="relative overflow-hidden h-52">
+                      <Link href={`${PageRoutes.PROPERTIES}/${property.id}`}>
+                        <img src={image} alt={property.name} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700 cursor-pointer" />
+                      </Link>
+                      <div className="absolute inset-0 bg-gradient-to-t from-black/55 via-black/10 to-transparent pointer-events-none" />
+
+                      {/* Overlays */}
+                      <div className="absolute top-3 left-3 right-3 flex items-start justify-between">
+                        {verified && (
+                          <Badge className="bg-emerald-500/90 backdrop-blur-sm text-white border-0 text-[11px]">
+                            <CheckCircle2 className="h-3 w-3 mr-1" />Verified
+                          </Badge>
+                        )}
+                        <button
+                          className="ml-auto w-8 h-8 rounded-full bg-black/30 backdrop-blur-sm flex items-center justify-center hover:bg-black/50 transition-colors"
+                          onClick={e => { e.preventDefault(); setFavorites(prev => prev.includes(property.id) ? prev.filter(f => f !== property.id) : [...prev, property.id]); toggleFav(property.id) }}
+                        >
+                          <Heart className={`h-4 w-4 ${isFav ? "fill-red-400 text-red-400" : "text-white"}`} />
+                        </button>
+                      </div>
+
+                      {/* Price */}
+                      <div className="absolute bottom-3 left-4 right-4 flex items-end justify-between">
+                        <p className="text-white font-bold font-montserrat text-lg">
+                          {price ? `KES ${(price / 1000).toFixed(0)}K` : "KES --"}
+                          <span className="text-white/60 text-xs font-normal ml-1">/mo</span>
+                        </p>
+                        {rating > 0 && (
+                          <div className="flex items-center gap-1 bg-black/40 backdrop-blur-sm px-2 py-0.5 rounded-full">
+                            <Star className="h-3 w-3 fill-yellow-400 text-yellow-400" />
+                            <span className="text-white text-[11px] font-semibold font-nunito">{rating.toFixed(1)}</span>
+                            <span className="text-white/60 text-[10px] font-nunito">({reviews})</span>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Body */}
+                    <Link href={`${PageRoutes.PROPERTIES}/${property.id}`} className="flex-1">
+                      <div className="p-5">
+                        <h3 className="font-bold text-base text-foreground font-montserrat line-clamp-1 mb-1 group-hover:text-primary transition-colors">
+                          {property.name}
+                        </h3>
+                        <div className="flex items-center gap-1 text-xs text-muted-foreground font-nunito mb-3">
+                          <MapPin className="h-3 w-3 shrink-0" />
+                          <span className="line-clamp-1">{property.address || "No address provided"}</span>
+                        </div>
+
+                        {/* Stats */}
+                        <div className="flex items-center gap-4 text-xs text-muted-foreground font-nunito mb-3">
+                          <span className="flex items-center gap-1"><BedDouble className="h-3.5 w-3.5" />{typeof beds === "number" ? beds === 0 ? "Studio" : `${beds} BR` : "--"}</span>
+                          <span className="flex items-center gap-1"><Bath className="h-3.5 w-3.5" />--</span>
+                          {size > 0 && <span className="flex items-center gap-1"><Maximize className="h-3.5 w-3.5" />{size} sqft</span>}
+                        </div>
+
+                        {/* Unit types */}
+                        {availableUnitTypes.length > 0 && (
+                          <div className="flex flex-wrap gap-1.5 mb-3">
+                            {availableUnitTypes.slice(0, 3).map(t => (
+                              <span key={t} className="text-[10px] font-nunito px-2 py-0.5 rounded-full bg-muted text-muted-foreground">{t}</span>
+                            ))}
+                            {availableUnitTypes.length > 3 && <span className="text-[10px] font-nunito px-2 py-0.5 rounded-full bg-muted text-muted-foreground">+{availableUnitTypes.length - 3}</span>}
+                          </div>
+                        )}
+
+                        {/* Amenities */}
+                        {amenityPreview.length > 0 && (
+                          <div className="flex flex-wrap gap-1.5">
+                            {amenityPreview.map(name => (
+                              <span key={name} className="text-[10px] font-nunito px-2 py-0.5 rounded-full bg-primary/10 text-primary">{name}</span>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    </Link>
+
+                    {/* CTA */}
+                    <div className="px-5 pb-5 flex gap-2">
+                      <Button
+                        className="flex-1 rounded-xl tyrent-gradient text-white text-sm font-nunito h-9"
+                        size="sm"
+                        onClick={() => router.push(PageRoutes.BOOKING(property.id))}
+                      >
+                        Book Now
+                      </Button>
+                      <Button asChild variant="outline" size="sm" className="rounded-xl bg-transparent font-nunito text-sm h-9 px-3">
+                        <Link href={`/virtual-tour/${property.id}`}><Video className="h-4 w-4" /></Link>
+                      </Button>
+                      <Button asChild variant="outline" size="sm" className="rounded-xl bg-transparent font-nunito text-sm h-9 px-3">
+                        <Link href={`${PageRoutes.PROPERTIES}/${property.id}`}><ArrowRight className="h-4 w-4" /></Link>
+                      </Button>
+                    </div>
+                  </div>
+                </motion.div>
+              )
+            })}
           </div>
         )}
 
-        {hasMore && <div ref={observerTarget} className="h-20" />}
-
-        {!hasMore && displayedProperties.length > 0 && (
-          <motion.div className="text-center py-12" initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
-            <p className="text-muted-foreground text-base">You've viewed all {filteredApartments.length} properties</p>
-          </motion.div>
+        {/* Loading dots */}
+        {loadingMore && (
+          <div className="flex justify-center py-10">
+            <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+          </div>
         )}
 
+        {/* Load more button */}
+        {!loading && hasMore && !loadingMore && (
+          <div className="flex justify-center mt-10">
+            <Button
+              variant="outline"
+              onClick={handleLoadMore}
+              className="rounded-full px-10 py-6 border-border hover:border-foreground font-nunito gap-2 transition-all group"
+            >
+              <span>Load more properties</span>
+              <ChevronDown className="h-4 w-4 group-hover:translate-y-0.5 transition-transform" />
+              <span className="text-xs text-muted-foreground">({filteredApartments.length - displayCount} remaining)</span>
+            </Button>
+          </div>
+        )}
+
+        {/* End of results */}
+        {!loading && !hasMore && displayedProperties.length > 0 && (
+          <p className="text-center text-sm text-muted-foreground py-10 font-nunito">
+            You've seen all {filteredApartments.length} properties
+          </p>
+        )}
+
+        {/* Empty state */}
         {!loading && filteredApartments.length === 0 && (
-          <div className="text-center py-16">
-            <Home className="h-16 w-16 text-muted-foreground mx-auto opacity-50 mb-4" />
-            <p className="text-muted-foreground text-lg mb-2">No properties found matching your filters</p>
-            <p className="text-sm text-muted-foreground">Try adjusting your search criteria</p>
+          <div className="text-center py-20">
+            <div className="w-20 h-20 rounded-full bg-muted flex items-center justify-center mx-auto mb-4">
+              <Home className="h-10 w-10 text-muted-foreground opacity-50" />
+            </div>
+            <p className="text-lg font-semibold text-foreground font-montserrat mb-1">No properties found</p>
+            <p className="text-sm text-muted-foreground font-nunito mb-6">Try adjusting your filters</p>
+            <Button variant="outline" onClick={clearAll} className="rounded-full bg-transparent font-nunito">
+              Clear all filters
+            </Button>
           </div>
         )}
       </div>
