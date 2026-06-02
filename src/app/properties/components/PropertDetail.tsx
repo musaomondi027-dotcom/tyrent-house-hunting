@@ -658,64 +658,92 @@ export default function PropertyDetail() {
               </Card>
             )}
 
+            {/* Units Section - Grid Layout matching wireframe */}
             {availableUnits.length > 0 && (
               <Card>
                 <CardContent className="p-6">
-                  <h2 className="text-2xl font-bold mb-4 font-montserrat">Available units</h2>
-                  <div className="space-y-4">
+                  <div className="flex items-center justify-between mb-6">
+                    <div>
+                      <h2 className="text-2xl font-bold font-montserrat">Units</h2>
+                      <p className="text-sm text-muted-foreground font-nunito mt-1">
+                        {availableUnits.filter((u) => u.status === "VACANT").length} vacant out of {availableUnits.length} total
+                      </p>
+                    </div>
+                  </div>
+                  
+                  {/* Units Grid - Card layout like wireframe */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
                     {availableUnits.map((unit) => (
-                      <div key={unit.id} className="rounded-xl border border-border p-4">
-                        <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
-                          <div>
-                            <p className="font-semibold text-foreground font-montserrat">
-                              {unit.unitNumber ? `Unit ${unit.unitNumber}` : "Unit"}
-                            </p>
-                            <p className="text-sm text-muted-foreground font-nunito">{unit.typeLabel}</p>
-                          </div>
-                          <div className="text-right">
-                            <p className="text-lg font-bold text-foreground font-montserrat">
-                              {unit.rent ? `KES ${unit.rent.toLocaleString()}` : "KES --"}
-                            </p>
-                            <p className="text-xs text-muted-foreground font-nunito">per month</p>
+                      <motion.div
+                        key={unit.id}
+                        initial={{ opacity: 0, y: 10 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        className="bg-card border border-border rounded-xl overflow-hidden hover:shadow-lg transition-all"
+                      >
+                        {/* Unit Photo */}
+                        <div className="relative h-32 bg-muted">
+                          {unit.images.length > 0 ? (
+                            <img
+                              src={unit.images[0]}
+                              alt={`Unit ${unit.unitNumber}`}
+                              className="w-full h-full object-cover"
+                            />
+                          ) : (
+                            <div className="w-full h-full flex items-center justify-center">
+                              <Home className="h-10 w-10 text-muted-foreground/40" />
+                            </div>
+                          )}
+                          {/* Status Badge */}
+                          <div className="absolute top-2 right-2">
+                            <Badge
+                              className={`${
+                                unit.status === "VACANT"
+                                  ? "bg-orange-500 text-white border-0"
+                                  : "bg-green-500 text-white border-0"
+                              } text-xs font-nunito`}
+                            >
+                              {unit.status === "VACANT" ? "Vacant" : "Occupied"}
+                            </Badge>
                           </div>
                         </div>
-                        <div className="flex flex-wrap items-center gap-2 mb-3">
-                          <Badge variant={unit.status === "VACANT" ? "default" : "secondary"} className="font-nunito">
-                            {unit.status}
-                          </Badge>
+
+                        {/* Unit Info */}
+                        <div className="p-4">
+                          <div className="flex items-start justify-between gap-2 mb-2">
+                            <div>
+                              <h4 className="font-bold text-foreground font-montserrat">
+                                Unit {unit.unitNumber || "--"}
+                              </h4>
+                              <p className="text-xs text-muted-foreground font-nunito">{unit.typeLabel}</p>
+                            </div>
+                            <p className="text-sm font-bold text-primary font-montserrat">
+                              KES {unit.rent ? unit.rent.toLocaleString() : "--"}
+                            </p>
+                          </div>
+
+                          {/* Size */}
                           {unit.size > 0 && (
-                            <Badge variant="outline" className="font-nunito">
-                              <Maximize className="h-3.5 w-3.5 mr-1" />
+                            <div className="flex items-center gap-1 text-xs text-muted-foreground font-nunito mb-3">
+                              <Maximize className="h-3 w-3" />
                               {unit.size} sqft
-                            </Badge>
+                            </div>
+                          )}
+
+                          {/* Action Button - only show booking for vacant units */}
+                          {unit.status === "VACANT" && (
+                            <Button asChild size="sm" className="w-full tyrent-gradient text-white font-nunito">
+                              <Link href={`${PageRoutes.BOOKING(property.id)}?unit=${encodeURIComponent(unit.id)}`}>
+                                Book Now
+                              </Link>
+                            </Button>
+                          )}
+                          {unit.status !== "VACANT" && (
+                            <p className="text-xs text-center text-muted-foreground font-nunito py-2">
+                              Currently occupied
+                            </p>
                           )}
                         </div>
-                        {unit.images.length > 0 && (
-                          <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
-                            {unit.images.slice(0, 4).map((img, idx) => (
-                              <img
-                                key={`${unit.id}-img-${idx}`}
-                                src={img}
-                                alt={`${property.title} ${unit.unitNumber} ${idx + 1}`}
-                                className="w-full h-24 object-cover rounded-md"
-                              />
-                            ))}
-                          </div>
-                        )}
-                        <div className="mt-3 flex flex-wrap gap-2">
-                          <Button asChild variant="outline" size="sm" className="font-nunito bg-transparent">
-                            <Link href={`/virtual-tour/${property.id}?unit=${encodeURIComponent(unit.id)}`}>
-                              <Video className="h-4 w-4 mr-1" />
-                              Virtual tour
-                            </Link>
-                          </Button>
-                          <Button asChild size="sm" className="tyrent-gradient text-white font-nunito">
-                            <Link href={`${PageRoutes.BOOKING(property.id)}?unit=${encodeURIComponent(unit.id)}`}>
-                              Book this unit
-                            </Link>
-                          </Button>
-                        </div>
-                      </div>
+                      </motion.div>
                     ))}
                   </div>
                 </CardContent>

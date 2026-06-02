@@ -10,7 +10,10 @@ import { Badge } from "@/components/ui/badge"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { PageRoutes } from "@/constants/page-routes"
-import { ArrowLeft, Edit, MapPin, Home, CheckCircle2, Plus, X, Upload, Loader2 } from "lucide-react"
+import {
+  ArrowLeft, Edit, MapPin, Home, CheckCircle2, Plus, X, Upload, Loader2,
+  Droplets, Zap, Trash2, Building2, Users, DollarSign, Image as ImageIcon
+} from "lucide-react"
 import { ApiError } from "@/lib/api/client"
 import {
   backendGetApartment,
@@ -83,7 +86,6 @@ function UnitFormModal({
   }, [initialData])
 
   useEffect(() => {
-    // Clean up preview URLs when component unmounts or images change
     return () => {
       previewUrls.forEach((url) => URL.revokeObjectURL(url))
     }
@@ -198,7 +200,7 @@ function UnitFormModal({
                     onClick={() => setFormData({ ...formData, type })}
                     className={`px-3 py-2 text-sm rounded-lg border transition-colors font-nunito ${
                       formData.type === type
-                        ? "bg-primary text-primary-foreground border-primary"
+                        ? "tyrent-gradient text-white border-transparent"
                         : "border-border hover:bg-muted"
                     }`}
                   >
@@ -221,7 +223,7 @@ function UnitFormModal({
                     onClick={() => setFormData({ ...formData, category: cat })}
                     className={`flex-1 px-3 py-2 text-sm rounded-lg border transition-colors font-nunito ${
                       formData.category === cat
-                        ? "bg-primary text-primary-foreground border-primary"
+                        ? "tyrent-gradient text-white border-transparent"
                         : "border-border hover:bg-muted"
                     }`}
                   >
@@ -290,22 +292,26 @@ function UnitFormModal({
               </label>
               <div className="flex flex-wrap gap-3">
                 {[
-                  { key: "inclusive_water", label: "Water" },
-                  { key: "inclusive_electricity", label: "Electricity" },
-                  { key: "inclusive_garbage", label: "Garbage" },
-                ].map((item) => (
-                  <label key={item.key} className="flex items-center gap-2 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={formData[item.key as keyof UnitFormData] as boolean}
-                      onChange={(e) =>
-                        setFormData({ ...formData, [item.key]: e.target.checked })
-                      }
-                      className="w-4 h-4 rounded border-border"
-                    />
-                    <span className="text-sm font-nunito">{item.label}</span>
-                  </label>
-                ))}
+                  { key: "inclusive_water", label: "Water", icon: Droplets },
+                  { key: "inclusive_electricity", label: "Electricity", icon: Zap },
+                  { key: "inclusive_garbage", label: "Garbage", icon: Trash2 },
+                ].map((item) => {
+                  const Icon = item.icon
+                  return (
+                    <label key={item.key} className="flex items-center gap-2 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={formData[item.key as keyof UnitFormData] as boolean}
+                        onChange={(e) =>
+                          setFormData({ ...formData, [item.key]: e.target.checked })
+                        }
+                        className="w-4 h-4 rounded border-border accent-primary"
+                      />
+                      <Icon className="h-4 w-4 text-muted-foreground" />
+                      <span className="text-sm font-nunito">{item.label}</span>
+                    </label>
+                  )
+                })}
               </div>
             </div>
 
@@ -340,7 +346,7 @@ function UnitFormModal({
                     Saving...
                   </>
                 ) : mode === "add" ? (
-                  "Add Unit"
+                  "Save Unit"
                 ) : (
                   "Save Changes"
                 )}
@@ -350,6 +356,109 @@ function UnitFormModal({
         </motion.div>
       </motion.div>
     </AnimatePresence>
+  )
+}
+
+// Unit Card Component matching wireframe
+function UnitCard({
+  unit,
+  onEdit,
+  onQuickStatusChange,
+}: {
+  unit: BackendUnit
+  onEdit: () => void
+  onQuickStatusChange: (newStatus: string) => void
+}) {
+  const status = String(unit.status ?? "VACANT").toUpperCase()
+  const isOccupied = status === "OCCUPIED"
+  const API_BASE = (process.env.NEXT_PUBLIC_API_BASE_URL || "http://127.0.0.1:8000").replace(/\/+$/, "")
+  
+  // Get first unit image if available
+  const getUnitImage = () => {
+    const interior = unit.interior_images as string[] | undefined
+    if (interior && interior.length > 0) {
+      const img = interior[0]
+      return img.startsWith("http") ? img : `${API_BASE}${img.startsWith("/") ? "" : "/"}${img}`
+    }
+    return null
+  }
+  
+  const unitImage = getUnitImage()
+
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 10 }}
+      animate={{ opacity: 1, y: 0 }}
+      className="bg-card border border-border rounded-xl overflow-hidden hover:shadow-lg transition-all"
+    >
+      {/* Unit Photo */}
+      <div className="relative h-32 bg-muted">
+        {unitImage ? (
+          <img src={unitImage} alt={`Unit ${unit.unit_number_or_id}`} className="w-full h-full object-cover" />
+        ) : (
+          <div className="w-full h-full flex items-center justify-center">
+            <ImageIcon className="h-10 w-10 text-muted-foreground/40" />
+          </div>
+        )}
+        {/* Status Badge */}
+        <div className="absolute top-2 right-2">
+          <Badge
+            className={`${
+              isOccupied
+                ? "bg-green-500 text-white border-0"
+                : "bg-orange-500 text-white border-0"
+            } text-xs font-nunito`}
+          >
+            {isOccupied ? "Occupied" : "Vacant"}
+          </Badge>
+        </div>
+      </div>
+
+      {/* Unit Info */}
+      <div className="p-4">
+        <div className="flex items-start justify-between gap-2 mb-3">
+          <div>
+            <h4 className="font-bold text-foreground font-montserrat">Unit {unit.unit_number_or_id}</h4>
+            <p className="text-xs text-muted-foreground font-nunito">{unit.type || "Single Room"}</p>
+          </div>
+          <p className="text-sm font-bold text-primary font-montserrat">
+            KES {Number(unit.price_per_month || 0).toLocaleString()}
+          </p>
+        </div>
+
+        {/* Amenities/Inclusives */}
+        <div className="flex items-center gap-2 mb-3 text-xs text-muted-foreground font-nunito">
+          <span className="flex items-center gap-1">
+            <Droplets className="h-3 w-3" />
+            Water
+          </span>
+          <span className="flex items-center gap-1">
+            <Zap className="h-3 w-3" />
+            Electricity
+          </span>
+        </div>
+
+        {/* Action Buttons */}
+        <div className="flex gap-2">
+          <Button
+            size="sm"
+            variant="outline"
+            className="flex-1 font-nunito bg-transparent h-8 text-xs"
+            onClick={() => onQuickStatusChange(isOccupied ? "VACANT" : "OCCUPIED")}
+          >
+            Mark {isOccupied ? "Vacant" : "Occupied"}
+          </Button>
+          <Button
+            size="sm"
+            variant="outline"
+            className="font-nunito bg-transparent h-8 px-3"
+            onClick={onEdit}
+          >
+            <Edit className="h-3.5 w-3.5" />
+          </Button>
+        </div>
+      </div>
+    </motion.div>
   )
 }
 
@@ -426,7 +535,6 @@ export default function LandlordPropertyViewPage() {
         description: data.description || undefined,
       })
 
-      // Upload images if any
       if (imageFiles.length > 0) {
         try {
           await backendUploadUnitImages(String(newUnit.id), imageFiles, "interior")
@@ -463,7 +571,6 @@ export default function LandlordPropertyViewPage() {
         description: data.description || undefined,
       })
 
-      // Upload images if any
       if (imageFiles.length > 0) {
         try {
           await backendUploadUnitImages(String(selectedUnit.id), imageFiles, "interior")
@@ -512,17 +619,18 @@ export default function LandlordPropertyViewPage() {
     setEditUnitOpen(true)
   }
 
-  if (!propertyId) {
+  // Loading state
+  if (!propertyId || loading) {
     return (
       <div className="min-h-screen bg-background">
         <div className="pt-24 pb-16">
           <div className="container mx-auto px-4 sm:px-6 lg:px-8">
             <Card>
               <CardContent className="p-6">
-                <p className="text-sm text-muted-foreground font-nunito">Missing property id.</p>
-                <Button asChild className="mt-4 tyrent-gradient text-white font-nunito">
-                  <Link href={PageRoutes.LANDLORD_DASHBOARD}>Back to dashboard</Link>
-                </Button>
+                <div className="flex items-center gap-3">
+                  <Loader2 className="h-5 w-5 animate-spin text-primary" />
+                  <p className="text-sm text-muted-foreground font-nunito">Loading property...</p>
+                </div>
               </CardContent>
             </Card>
           </div>
@@ -531,22 +639,7 @@ export default function LandlordPropertyViewPage() {
     )
   }
 
-  if (loading) {
-    return (
-      <div className="min-h-screen bg-background">
-        <div className="pt-24 pb-16">
-          <div className="container mx-auto px-4 sm:px-6 lg:px-8">
-            <Card>
-              <CardContent className="p-6">
-                <p className="text-sm text-muted-foreground font-nunito">Loading property...</p>
-              </CardContent>
-            </Card>
-          </div>
-        </div>
-      </div>
-    )
-  }
-
+  // Error state
   if (!apartment) {
     return (
       <div className="min-h-screen bg-background">
@@ -579,10 +672,7 @@ export default function LandlordPropertyViewPage() {
 
   const occupied = units.filter((u) => String(u.status ?? "").toUpperCase() === "OCCUPIED").length
   const vacant = units.filter((u) => String(u.status ?? "").toUpperCase() === "VACANT").length
-  const monthlyRevenue = units.reduce((sum, u) => {
-    const price = Number((u as any).price_per_month ?? 0)
-    return sum + (String(u.status ?? "").toUpperCase() === "OCCUPIED" ? price : 0)
-  }, 0)
+  const totalUnits = units.length
 
   const bannerColors = {
     success: "border-emerald-200 bg-emerald-50 dark:bg-emerald-950/20 dark:border-emerald-900",
@@ -620,11 +710,12 @@ export default function LandlordPropertyViewPage() {
             </motion.div>
           )}
 
-          <div className="flex items-center justify-between gap-4 mb-6">
-            <Button asChild variant="outline" className="bg-transparent font-nunito">
+          {/* Header with Back + Actions */}
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
+            <Button asChild variant="outline" className="bg-transparent font-nunito w-fit">
               <Link href={PageRoutes.LANDLORD_DASHBOARD}>
                 <ArrowLeft className="h-4 w-4 mr-2" />
-                Back
+                Back to Dashboard
               </Link>
             </Button>
             <div className="flex gap-2">
@@ -641,7 +732,8 @@ export default function LandlordPropertyViewPage() {
             </div>
           </div>
 
-          <Card className="overflow-hidden">
+          {/* Property Cover Card - matches wireframe "Photo Cover" */}
+          <Card className="overflow-hidden mb-6">
             <CardContent className="p-0">
               <div className="relative">
                 <img
@@ -649,21 +741,25 @@ export default function LandlordPropertyViewPage() {
                   alt={apartment.name}
                   className="w-full h-64 md:h-80 object-cover"
                 />
-                <div className="absolute bottom-4 left-4 right-4">
-                  <div className="rounded-xl bg-background/80 backdrop-blur border border-border p-4">
-                    <div className="flex items-start justify-between gap-4">
-                      <div>
-                        <h1 className="text-2xl md:text-3xl font-bold text-foreground font-montserrat">
-                          {apartment.name}
-                        </h1>
-                        <p className="text-sm text-muted-foreground font-nunito flex items-center gap-1 mt-1">
-                          <MapPin className="h-4 w-4" />
-                          {apartment.address || "No address provided"}
-                        </p>
-                      </div>
-                      <Badge className="tyrent-gradient text-white border-0">
-                        {(apartment.verification_status ?? "NOT_REQUESTED").toString().toLowerCase()}
+                <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/20 to-transparent" />
+                <div className="absolute bottom-0 left-0 right-0 p-6">
+                  <div className="flex items-end justify-between gap-4">
+                    <div>
+                      <Badge className="tyrent-gradient text-white border-0 mb-2">
+                        {(apartment.verification_status ?? "PENDING").toString().replace("_", " ")}
                       </Badge>
+                      <h1 className="text-2xl md:text-3xl font-bold text-white font-montserrat">
+                        {apartment.name}
+                      </h1>
+                      <p className="text-white/80 font-nunito flex items-center gap-1 mt-1">
+                        <MapPin className="h-4 w-4" />
+                        {apartment.address || "No address provided"}
+                      </p>
+                      {apartment.landlord_info?.full_name && (
+                        <p className="text-white/60 text-sm font-nunito mt-1">
+                          Host: {apartment.landlord_info.full_name}
+                        </p>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -671,170 +767,126 @@ export default function LandlordPropertyViewPage() {
             </CardContent>
           </Card>
 
-          {images.length > 1 && (
-            <div className="mt-6 grid grid-cols-2 md:grid-cols-4 gap-4">
-              {images.slice(1, 9).map((src) => (
-                <img key={src} src={src} alt="Property image" className="w-full h-32 object-cover rounded-lg" />
-              ))}
-            </div>
-          )}
+          {/* Stats Row - TOTAL, Occupied, Vacancies */}
+          <div className="grid grid-cols-3 gap-4 mb-6">
+            <Card>
+              <CardContent className="p-4 flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl tyrent-gradient flex items-center justify-center">
+                  <Building2 className="h-5 w-5 text-white" />
+                </div>
+                <div>
+                  <p className="text-2xl font-bold text-foreground font-montserrat">{totalUnits}</p>
+                  <p className="text-xs text-muted-foreground font-nunito">TOTAL Units</p>
+                </div>
+              </CardContent>
+            </Card>
+            <Card>
+              <CardContent className="p-4 flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-green-500 flex items-center justify-center">
+                  <Users className="h-5 w-5 text-white" />
+                </div>
+                <div>
+                  <p className="text-2xl font-bold text-green-600 font-montserrat">{occupied}</p>
+                  <p className="text-xs text-muted-foreground font-nunito">Occupied</p>
+                </div>
+              </CardContent>
+            </Card>
+            <Card>
+              <CardContent className="p-4 flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-orange-500 flex items-center justify-center">
+                  <Home className="h-5 w-5 text-white" />
+                </div>
+                <div>
+                  <p className="text-2xl font-bold text-orange-600 font-montserrat">{vacant}</p>
+                  <p className="text-xs text-muted-foreground font-nunito">Vacancies</p>
+                </div>
+              </CardContent>
+            </Card>
+          </div>
 
-          <div className="mt-6 grid grid-cols-1 lg:grid-cols-3 gap-6">
-            <div className="lg:col-span-2 space-y-6">
+          {/* Units Grid - matching wireframe layout */}
+          <Card className="mb-6">
+            <CardContent className="p-6">
+              <div className="flex items-center justify-between gap-4 mb-6">
+                <div>
+                  <h2 className="text-xl font-bold text-foreground font-montserrat">Units / Rooms</h2>
+                  <p className="text-sm text-muted-foreground font-nunito">
+                    Manage your property units
+                  </p>
+                </div>
+                <Button onClick={() => setAddUnitOpen(true)} className="tyrent-gradient text-white font-nunito">
+                  <Plus className="h-4 w-4 mr-2" />
+                  Add Unit
+                </Button>
+              </div>
+
+              {units.length === 0 ? (
+                <div className="border-2 border-dashed border-border rounded-xl p-12 text-center">
+                  <Home className="h-12 w-12 text-muted-foreground/40 mx-auto mb-4" />
+                  <h3 className="text-lg font-semibold text-foreground font-montserrat mb-1">No units yet</h3>
+                  <p className="text-sm text-muted-foreground font-nunito mb-4">
+                    Add your first unit to start renting
+                  </p>
+                  <Button onClick={() => setAddUnitOpen(true)} className="tyrent-gradient text-white font-nunito">
+                    <Plus className="h-4 w-4 mr-2" />
+                    Add First Unit
+                  </Button>
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+                  {units.map((unit) => (
+                    <UnitCard
+                      key={String(unit.id)}
+                      unit={unit}
+                      onEdit={() => openEditModal(unit)}
+                      onQuickStatusChange={(newStatus) => handleQuickStatusChange(unit, newStatus)}
+                    />
+                  ))}
+                </div>
+              )}
+            </CardContent>
+          </Card>
+
+          {/* Property Details - Description, Amenities, Rules */}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            {/* Description */}
+            <Card>
+              <CardContent className="p-6">
+                <h2 className="text-lg font-bold text-foreground font-montserrat mb-3">Description</h2>
+                <p className="text-sm text-muted-foreground font-nunito whitespace-pre-wrap leading-relaxed">
+                  {apartment.overview_description || "No description provided."}
+                </p>
+              </CardContent>
+            </Card>
+
+            {/* Amenities */}
+            {(apartment.amenities?.length ?? 0) > 0 && (
               <Card>
                 <CardContent className="p-6">
-                  <h2 className="text-xl font-bold text-foreground font-montserrat mb-2">Description</h2>
-                  <p className="text-sm text-muted-foreground font-nunito whitespace-pre-wrap">
-                    {apartment.overview_description || "No description provided."}
+                  <h2 className="text-lg font-bold text-foreground font-montserrat mb-3">Amenities</h2>
+                  <div className="flex flex-wrap gap-2">
+                    {(apartment.amenities ?? []).map((a) => (
+                      <Badge key={a.id} variant="outline" className="font-nunito">
+                        <CheckCircle2 className="h-3 w-3 mr-1 text-green-500" />
+                        {a.name}
+                      </Badge>
+                    ))}
+                  </div>
+                </CardContent>
+              </Card>
+            )}
+
+            {/* Rules & Policies */}
+            {apartment.rules_and_policies?.trim() && (
+              <Card className="lg:col-span-2">
+                <CardContent className="p-6">
+                  <h2 className="text-lg font-bold text-foreground font-montserrat mb-3">Rules &amp; Policies</h2>
+                  <p className="text-sm text-muted-foreground font-nunito whitespace-pre-wrap leading-relaxed">
+                    {apartment.rules_and_policies}
                   </p>
                 </CardContent>
               </Card>
-
-              {(apartment.amenities?.length ?? 0) > 0 && (
-                <Card>
-                  <CardContent className="p-6">
-                    <h2 className="text-xl font-bold text-foreground font-montserrat mb-4">Amenities</h2>
-                    <div className="flex flex-wrap gap-2">
-                      {(apartment.amenities ?? []).map((a) => (
-                        <Badge key={a.id} variant="outline" className="font-nunito">
-                          <CheckCircle2 className="h-3 w-3 mr-1" />
-                          {a.name}
-                        </Badge>
-                      ))}
-                    </div>
-                  </CardContent>
-                </Card>
-              )}
-
-              <Card>
-                <CardContent className="p-6">
-                  <div className="flex items-center justify-between gap-4 mb-4">
-                    <h2 className="text-xl font-bold text-foreground font-montserrat">Units / Rooms</h2>
-                    <div className="flex items-center gap-2">
-                      <Badge variant="outline" className="font-nunito">
-                        <Home className="h-3 w-3 mr-1" />
-                        {units.length} total
-                      </Badge>
-                      <Button
-                        size="sm"
-                        onClick={() => setAddUnitOpen(true)}
-                        className="tyrent-gradient text-white font-nunito h-8 px-3"
-                      >
-                        <Plus className="h-3.5 w-3.5 mr-1" />
-                        Add Unit
-                      </Button>
-                    </div>
-                  </div>
-                  <div className="space-y-3">
-                    {units.map((u) => {
-                      const status = String(u.status ?? "VACANT").toUpperCase()
-                      return (
-                        <motion.div
-                          key={String(u.id)}
-                          initial={{ opacity: 0, y: 10 }}
-                          animate={{ opacity: 1, y: 0 }}
-                          className="flex flex-col md:flex-row md:items-center justify-between gap-3 border border-border rounded-xl p-4 hover:bg-muted/30 transition-colors"
-                        >
-                          <div className="flex-1">
-                            <div className="flex items-center gap-2">
-                              <p className="font-semibold text-foreground font-montserrat">
-                                Unit {u.unit_number_or_id}
-                              </p>
-                              <Badge
-                                className={
-                                  status === "OCCUPIED"
-                                    ? "bg-green-500 text-white border-0"
-                                    : "bg-orange-500 text-white border-0"
-                                }
-                              >
-                                {status.toLowerCase()}
-                              </Badge>
-                            </div>
-                            <p className="text-sm text-muted-foreground font-nunito mt-1">
-                              {u.type || "--"} • {u.size_sqft ? `${u.size_sqft} sqft` : "--"} •{" "}
-                              {u.price_per_month ? `KES ${Number(u.price_per_month).toLocaleString()}/month` : "KES --"}
-                            </p>
-                          </div>
-                          <div className="flex items-center gap-2 flex-wrap">
-                            <Badge variant="outline" className="font-nunito">
-                              {u.category || "RESIDENTIAL"}
-                            </Badge>
-                            {/* Quick status toggle */}
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              className="font-nunito bg-transparent h-8 px-2 text-xs"
-                              onClick={() =>
-                                handleQuickStatusChange(u, status === "OCCUPIED" ? "VACANT" : "OCCUPIED")
-                              }
-                            >
-                              Mark {status === "OCCUPIED" ? "Vacant" : "Occupied"}
-                            </Button>
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              className="font-nunito bg-transparent h-8 px-2 text-xs"
-                              onClick={() => openEditModal(u)}
-                            >
-                              <Edit className="h-3 w-3 mr-1" />
-                              Edit
-                            </Button>
-                          </div>
-                        </motion.div>
-                      )
-                    })}
-                    {units.length === 0 && (
-                      <div className="p-8 border border-dashed border-border rounded-xl text-center">
-                        <Home className="h-10 w-10 text-muted-foreground mx-auto mb-3" />
-                        <p className="text-sm text-muted-foreground font-nunito mb-3">No units added yet.</p>
-                        <Button
-                          onClick={() => setAddUnitOpen(true)}
-                          className="tyrent-gradient text-white font-nunito"
-                        >
-                          <Plus className="h-4 w-4 mr-2" />
-                          Add First Unit
-                        </Button>
-                      </div>
-                    )}
-                  </div>
-                </CardContent>
-              </Card>
-            </div>
-
-            <div className="space-y-6">
-              <Card>
-                <CardContent className="p-6">
-                  <h2 className="text-xl font-bold text-foreground font-montserrat mb-4">Performance</h2>
-                  <div className="grid grid-cols-2 gap-4">
-                    <div className="rounded-lg border border-border p-4">
-                      <p className="text-xs text-muted-foreground font-nunito">Occupied</p>
-                      <p className="text-2xl font-bold text-green-600 font-montserrat">{occupied}</p>
-                    </div>
-                    <div className="rounded-lg border border-border p-4">
-                      <p className="text-xs text-muted-foreground font-nunito">Vacant</p>
-                      <p className="text-2xl font-bold text-orange-600 font-montserrat">{vacant}</p>
-                    </div>
-                    <div className="rounded-lg border border-border p-4 col-span-2">
-                      <p className="text-xs text-muted-foreground font-nunito">Est. Monthly Revenue</p>
-                      <p className="text-2xl font-bold text-foreground font-montserrat">
-                        KES {monthlyRevenue.toLocaleString()}
-                      </p>
-                    </div>
-                  </div>
-                </CardContent>
-              </Card>
-
-              {apartment.rules_and_policies?.trim() && (
-                <Card>
-                  <CardContent className="p-6">
-                    <h2 className="text-xl font-bold text-foreground font-montserrat mb-2">Rules &amp; Policies</h2>
-                    <p className="text-sm text-muted-foreground font-nunito whitespace-pre-wrap">
-                      {apartment.rules_and_policies}
-                    </p>
-                  </CardContent>
-                </Card>
-              )}
-            </div>
+            )}
           </div>
         </div>
       </div>
