@@ -19,7 +19,7 @@ import {
   type LandlordBooking, type LandlordProperty, updateBookingStatus,
 } from "@/lib/landlord-storage"
 import { requireAuth } from "@/lib/route-guards"
-import { backendLandlordDashboard, type BackendLandlordDashboard } from "@/lib/api/dashboard"
+import { backendLandlordDashboard, backendLandlordAnalytics, type BackendLandlordDashboard, type BackendAnalyticsData } from "@/lib/api/dashboard"
 import { backendGetMyProfile, backendGetUserById } from "@/lib/api/users"
 import { ApiError } from "@/lib/api/client"
 import { backendListApartments, type BackendApartment } from "@/lib/api/properties"
@@ -94,6 +94,8 @@ export default function LandlordDashboard() {
   const [localProfileName, setLocalProfileName] = useState("")
   const [usingBackendData, setUsingBackendData] = useState(false)
   const [bookingActionLoading, setBookingActionLoading] = useState<string | null>(null)
+  const [analyticsData, setAnalyticsData] = useState<BackendAnalyticsData | null>(null)
+  const [analyticsLoading, setAnalyticsLoading] = useState(false)
 
   useEffect(() => {
     const auth = requireAuth({ role: "landlord" })
@@ -181,6 +183,24 @@ export default function LandlordDashboard() {
     else if (registered === "1") setBanner({ title: "Application submitted", message: "Your landlord application was saved.", tone: "success" })
     else setBanner(null)
   }, [searchParams])
+
+  // Fetch analytics data from API
+  useEffect(() => {
+    if (verificationState !== "verified") return
+    const loadAnalytics = async () => {
+      setAnalyticsLoading(true)
+      try {
+        const data = await backendLandlordAnalytics(selectedPeriod as "week" | "month" | "year")
+        setAnalyticsData(data)
+      } catch {
+        // Analytics endpoint may not exist, use fallback data
+        setAnalyticsData(null)
+      } finally {
+        setAnalyticsLoading(false)
+      }
+    }
+    void loadAnalytics()
+  }, [selectedPeriod, verificationState])
 
   const computedProperties = useMemo(() => properties.map((p) => {
     const totalUnits = p.units.length
@@ -484,20 +504,51 @@ export default function LandlordDashboard() {
                         <div className="flex items-center justify-between mb-5">
                           <div>
                             <h3 className="text-lg font-bold text-foreground font-montserrat">Revenue Trend</h3>
-                            <p className="text-xs text-muted-foreground font-nunito">Weekly booking value (KES)</p>
+                            <p className="text-xs text-muted-foreground font-nunito">
+                              {selectedPeriod === "week" ? "Daily" : selectedPeriod === "month" ? "Weekly" : "Monthly"} booking value (KES)
+                            </p>
                           </div>
-                          <select value={selectedPeriod} onChange={(e) => setSelectedPeriod(e.target.value)} className="px-3 py-1.5 border border-input rounded-lg bg-background text-xs font-nunito">
-                            <option value="week">Week</option><option value="month">Month</option><option value="year">Year</option>
-                          </select>
+                          <div className="flex items-center gap-2">
+                            {analyticsLoading && <RefreshCw className="h-4 w-4 animate-spin text-muted-foreground" />}
+                            <select value={selectedPeriod} onChange={(e) => setSelectedPeriod(e.target.value)} className="px-3 py-1.5 border border-input rounded-lg bg-background text-xs font-nunito">
+                              <option value="week">Week</option><option value="month">Month</option><option value="year">Year</option>
+                            </select>
+                          </div>
                         </div>
                         <div className="flex items-end justify-between gap-1.5 h-40">
-                          {[65, 72, 68, 85, 78, 92, 88].map((h, i) => (
+                          {(analyticsData?.revenue_trend && analyticsData.revenue_trend.length > 0
+                            ? analyticsData.revenue_trend.map((item) => {
+                                const maxValue = Math.max(...(analyticsData.revenue_trend ?? []).map((r) => r.value)) || 1
+                                const height = Math.max((item.value / maxValue) * 100, 5)
+                                return { period: item.period, height }
+                              })
+                            : [65, 72, 68, 85, 78, 92, 88].map((h, i) => ({
+                                period: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"][i],
+                                height: h,
+                              }))
+                          ).map((item, i) => (
                             <div key={i} className="flex-1 flex flex-col items-center gap-1.5">
-                              <div className="w-full tyrent-gradient rounded-t-md hover:opacity-75 transition-opacity" style={{ height: `${h}%`, minHeight: 4 }} />
-                              <span className="text-[10px] text-muted-foreground font-nunito">{["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"][i]}</span>
+                              <div className="w-full tyrent-gradient rounded-t-md hover:opacity-75 transition-opacity" style={{ height: `${item.height}%`, minHeight: 4 }} />
+                              <span className="text-[10px] text-muted-foreground font-nunito truncate max-w-full">{item.period}</span>
                             </div>
                           ))}
                         </div>
+                        {analyticsData?.monthly_revenue !== undefined && (
+                          <div className="mt-4 pt-4 border-t border-border flex items-center justify-between">
+                            <div>
+                              <p className="text-xs text-muted-foreground font-nunito">Total Revenue ({selectedPeriod})</p>
+                              <p className="text-xl font-bold text-foreground font-montserrat">
+                                KES {(analyticsData.monthly_revenue / 1000).toFixed(0)}K
+                              </p>
+                            </div>
+                            {analyticsData?.revenue_change !== undefined && (
+                              <Badge className={`${analyticsData.revenue_change >= 0 ? "bg-emerald-500" : "bg-red-500"} text-white border-0`}>
+                                <TrendingUp className="h-3 w-3 mr-1" />
+                                {analyticsData.revenue_change >= 0 ? "+" : ""}{analyticsData.revenue_change.toFixed(1)}%
+                              </Badge>
+                            )}
+                          </div>
+                        )}
                       </CardContent>
                     </Card>
 
@@ -517,12 +568,47 @@ export default function LandlordDashboard() {
                       </CardContent>
                     </Card>
 
+                    {/* Booking Stats */}
+                    {analyticsData?.booking_stats && (
+                      <Card className="lg:col-span-2">
+                        <CardContent className="p-6">
+                          <h3 className="text-lg font-bold text-foreground font-montserrat mb-4">Booking Statistics</h3>
+                          <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                            <div className="rounded-xl border border-border p-4 text-center">
+                              <p className="text-2xl font-bold text-foreground font-montserrat">{analyticsData.booking_stats.total_bookings ?? 0}</p>
+                              <p className="text-xs text-muted-foreground font-nunito mt-1">Total</p>
+                            </div>
+                            <div className="rounded-xl border border-emerald-200 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/20 p-4 text-center">
+                              <p className="text-2xl font-bold text-emerald-600 font-montserrat">{analyticsData.booking_stats.confirmed_bookings ?? 0}</p>
+                              <p className="text-xs text-emerald-600 font-nunito mt-1">Confirmed</p>
+                            </div>
+                            <div className="rounded-xl border border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/20 p-4 text-center">
+                              <p className="text-2xl font-bold text-amber-600 font-montserrat">{analyticsData.booking_stats.pending_bookings ?? 0}</p>
+                              <p className="text-xs text-amber-600 font-nunito mt-1">Pending</p>
+                            </div>
+                            <div className="rounded-xl border border-red-200 dark:border-red-800 bg-red-50 dark:bg-red-950/20 p-4 text-center">
+                              <p className="text-2xl font-bold text-red-600 font-montserrat">{analyticsData.booking_stats.cancelled_bookings ?? 0}</p>
+                              <p className="text-xs text-red-600 font-nunito mt-1">Cancelled</p>
+                            </div>
+                          </div>
+                        </CardContent>
+                      </Card>
+                    )}
+
                     {/* Activity feed */}
-                    <Card className="lg:col-span-3">
+                    <Card className={analyticsData?.booking_stats ? "lg:col-span-1" : "lg:col-span-3"}>
                       <CardContent className="p-6">
                         <h3 className="text-lg font-bold text-foreground font-montserrat mb-5">Recent Activity</h3>
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                          {recentActivity.map((a, i) => (
+                        <div className={`${analyticsData?.booking_stats ? "space-y-3" : "grid grid-cols-1 md:grid-cols-2 gap-3"}`}>
+                          {(analyticsData?.recent_activity && analyticsData.recent_activity.length > 0
+                            ? analyticsData.recent_activity.map((a, i) => ({
+                                type: a.type,
+                                message: a.message,
+                                time: a.time,
+                                color: a.type === "booking" ? "bg-blue-500" : a.type === "payment" ? "bg-emerald-500" : a.type === "vacancy" ? "bg-amber-500" : "bg-violet-500",
+                              }))
+                            : recentActivity
+                          ).map((a, i) => (
                             <div key={i} className="flex items-start gap-3 p-3 rounded-xl border border-border hover:bg-muted/30 transition-colors">
                               <div className={`w-2.5 h-2.5 rounded-full mt-1.5 shrink-0 ${a.color}`} />
                               <div>

@@ -52,20 +52,41 @@ function getNavigationItems(role: string, isVerified: boolean): NavItem[] {
       return [
         { label: 'Dashboard', icon: LayoutDashboard, href: '/landlord/dashboard', children: [] },
         {
-          label: 'Properties',
+          label: 'Hosting',
           icon: Building2,
           href: '/landlord/properties',
           children: [
-            { label: 'All Properties', href: '/landlord/properties' },
+            { label: 'My Listings', href: '/landlord/dashboard' },
             {
-              label: 'Add New',
+              label: 'Create Listing',
               href: isVerified ? '/landlord/properties/new' : '#',
               locked: !isVerified,
               lockedReason: 'Requires admin approval',
             },
+            { label: 'Manage Listings', href: '/landlord/properties' },
           ],
         },
-        { label: 'Profile', icon: User, href: '/profile', children: [] },
+        {
+          label: 'Reservations',
+          icon: MapPin,
+          href: '/landlord/dashboard?tab=bookings',
+          children: [
+            { label: 'Current Hosting', href: '/landlord/dashboard?tab=bookings' },
+            { label: 'Upcoming', href: '/landlord/dashboard?tab=bookings' },
+            { label: 'Previous', href: '/landlord/dashboard?tab=bookings' },
+          ],
+        },
+        {
+          label: 'Account',
+          icon: User,
+          href: '/profile',
+          children: [
+            { label: 'Profile', href: '/profile' },
+            { label: 'Settings', href: '/profile' },
+          ],
+        },
+        { label: 'Referrals', icon: Users, href: '/landlord/referrals', children: [] },
+        { label: 'Support', icon: Heart, href: '/support', children: [] },
       ]
 
     case 'super_admin':
@@ -88,9 +109,30 @@ function getNavigationItems(role: string, isVerified: boolean): NavItem[] {
     default: // tenant
       return [
         { label: 'Dashboard', icon: LayoutDashboard, href: '/tenant/dashboard', children: [] },
-        { label: 'Bookings', icon: MapPin, href: '/tenant/bookings', children: [] },
+        {
+          label: 'Rooms',
+          icon: Building2,
+          href: '/properties',
+          children: [
+            { label: 'All Rooms', href: '/properties' },
+            { label: 'Single Rooms', href: '/properties?type=single' },
+            { label: 'Bedsitter', href: '/properties?type=bedsitter' },
+            { label: 'One Bed', href: '/properties?type=1bedroom' },
+            { label: 'Two Bed', href: '/properties?type=2bedroom' },
+          ],
+        },
+        { label: 'My Bookings', icon: MapPin, href: '/tenant/dashboard', children: [] },
         { label: 'Favorites', icon: Heart, href: '/tenant/favorites', children: [] },
-        { label: 'Profile', icon: User, href: '/profile', children: [] },
+        {
+          label: 'Account',
+          icon: User,
+          href: '/profile',
+          children: [
+            { label: 'Profile', href: '/profile' },
+            { label: 'Settings', href: '/profile' },
+          ],
+        },
+        { label: 'Support', icon: Heart, href: '/support', children: [] },
       ]
   }
 }
